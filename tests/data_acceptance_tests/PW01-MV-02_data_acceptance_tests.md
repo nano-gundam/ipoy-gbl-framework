@@ -87,7 +87,7 @@ Boundary and no-false-alarm tests also pass: 24 identical hours allowed; a zero 
 
 **After the fixes:** 101 file-checks fail in 88 files. All are real data problems (full list in `first_real_run_2026-11-30.csv`):
 
-- **Prices:** all 236 files pass every check, including the legal limits (highest value: 4,000 EUR/MWh in EE, LT and LV on 17 Aug 2022, under the 4,000 cap in force that day).
+- **Prices:** all 236 files pass every check, including the legal limits (highest value: 4,000 EUR/MWh in EE, LT and LV on 17 Aug 2022, exactly the 4,000 cap in force that day, which is allowed).
 - **Load:** passes everywhere except Ireland (3-35 % of half-hours missing every year 2021-2025) and single missing hours on clock-change days (FR, CZ, GR, DK 2025).
 - **Clock-change days (71):** systematic, not random. Greece wind and solar miss 02:00-03:00 UTC on every March change day 2019-2025; Ireland misses the first hours of every October change day; the Swedish zones all lack 21:00 UTC on 27 Mar 2022. These look like DST handling at the source or in the download, so Lingyu should check them against the ENTSO-E website.
 - **Completeness (28):** known holes: solar not reported in SE1-SE4 2021, FI 2022, LV 2023, HU and NO3 for most of 2019/2025, PL early 2020; Sardinia solar Oct-Dec 2021-2022 and scattered night hours 2023-2024; a missing month in IT-CSUD wind Oct 2025, Sardinia wind Jul 2024; NO5 wind Jul-Dec 2020; Ireland wind and solar.
