@@ -1,0 +1,354 @@
+"""Futures liquidity per screen market for Gate 4 (PW04-CD-01, part B).
+
+    python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite \
+        --euronext-dir ~/data/ipoy/ipoy-euronext-collector/data/raw
+
+Method, decisions and caveats: templates/futures_liquidity_report.md, filled on every run.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import sys
+from pathlib import Path
+from string import Template
+
+import pandas as pd
+
+from metrics.forward_prices import _connect, is_final_euronext, problem_runs
+
+SCHEMA_VERSION = "futures-liquidity-0.2"
+DEFAULT_OUT_DIR = Path(__file__).resolve().parents[1] / "data" / "processed" / "indicators"
+REPORT_TEMPLATE = Path(__file__).with_name("templates") / "futures_liquidity_report.md"
+
+# working version: screen market -> futures area
+FUTURES_AREA_OF = {
+    "SE3": "SE3", "NL": "NL", "DE-LU": "DE", "ES": "ES", "PL": "PL", "LT": "LT",
+    **{z: "IT" for z in ("IT-NORD", "IT-CNOR", "IT-CSUD", "IT-SUD", "IT-CALA", "IT-SICI", "IT-SARD")},
+}
+REFERENCE_AREAS = {"NORDIC": "Nordic system price (SE3 reference, not a screen market)"}
+SE3_REFERENCES = {"ratio_to_se3_zonal": "SE3", "ratio_to_nordic_system": "NORDIC"}
+EEX_AREAS = ("SE3", "NORDIC", "NL", "DE", "ES", "IT", "PL")
+EURONEXT_ONLY_AREAS = ("LT",)
+EURONEXT_AREAS = ("NORDIC", "SE3", "LT")
+MAIN_PRODUCT = "Base"
+MATURITIES = ("Month", "Quarter", "Year")
+EURONEXT_MATURITIES = ("Day", "Week", "Month", "Quarter", "Year")
+ALL_MATURITIES = ("Day", "Weekend", "Week", "Month", "Quarter", "Season", "Year")
+WINDOW = "window"
+HEADLINE_ORDER = ("DE", "IT", "ES", "NL", "NORDIC", "SE3", "PL")
+
+READ_COLUMNS = ["source", "trade_date", "futures_area", "zone_kind", "product", "maturity_type",
+                "delivery_label", "volume_mwh", "open_interest_mwh", "volume_lots",
+                "open_interest_lots", "source_timestamp", "retrieved_at_utc"]
+CONTRACT = ["futures_area", "zone_kind", "product", "maturity_type", "delivery_label", "trade_date"]
+KEY = ["futures_area", "source", "product", "maturity_type", "view"]
+COLUMNS = [
+    "futures_area", "source", "role", "product", "maturity_type", "view", "period",
+    "period_first_date", "period_last_date", "trade_dates", "days_traded", "share_days_traded",
+    "total_mwh", "avg_daily_mwh_all_days", "avg_daily_mwh_traded_days",
+    "ratio_to_se3_zonal", "ratio_to_nordic_system",
+    "contracts_listed", "rows", "volume_null_rows", "volume_zero_rows",
+    "avg_open_interest_mwh", "last_open_interest_mwh", "oi_null_rows",
+]
+PEAK_COLUMNS = [c for c in COLUMNS if not c.startswith("ratio_")]
+LOTS_COLUMNS = [c.replace("_mwh", "_lots") for c in PEAK_COLUMNS]
+
+
+def read_archive(archive: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Observations for the areas used here, and the collector's run log."""
+    areas = EEX_AREAS + EURONEXT_ONLY_AREAS
+    sql = f"""
+        SELECT {", ".join(c if c != "futures_area" else "bidding_zone AS futures_area" for c in READ_COLUMNS)}
+        FROM observations
+        WHERE bidding_zone IN ({",".join("?" * len(areas))})
+    """
+    with _connect(archive) as conn:
+        obs = pd.read_sql_query(sql, conn, params=list(areas))
+        runs = pd.read_sql_query("SELECT source, started_at_utc, status, units_failed FROM runs", conn)
+    return obs, runs
+
+
+def read_euronext_csvs(raw_dir: Path) -> pd.DataFrame:
+    """Every ``<year>/<stamp>_euronext.csv`` snapshot under the collector's ``data/raw``."""
+    files = sorted(Path(raw_dir).glob("*/*_euronext.csv"))
+    if not files:
+        raise FileNotFoundError(f"no Euronext snapshots under {raw_dir}")
+    wanted = {"bidding_zone" if c == "futures_area" else c for c in READ_COLUMNS}
+    frames = [pd.read_csv(f, usecols=lambda c: c in wanted, dtype={"source_timestamp": str})
+              for f in files]
+    return pd.concat(frames, ignore_index=True).rename(columns={"bidding_zone": "futures_area"})
+
+
+def euronext_final(eu: pd.DataFrame, last_date: str) -> pd.DataFrame:
+    """One reading per Euronext contract and trade date: the latest of the session's final ones."""
+    eu = eu[eu["futures_area"].isin(EURONEXT_AREAS) & (eu["trade_date"] <= last_date)]
+    eu = eu[is_final_euronext(eu.reset_index(drop=True)).to_numpy()]
+    order = eu.assign(_s=eu["source_timestamp"].fillna(""), _r=eu["retrieved_at_utc"].fillna(""))
+    return (order.sort_values(["_s", "_r"]).drop_duplicates(CONTRACT, keep="last")
+            .drop(columns=["_s", "_r"]).reset_index(drop=True))
+
+
+def in_unit(frame: pd.DataFrame, unit: str) -> pd.DataFrame:
+    return frame.rename(columns={f"volume_{unit}": "volume", f"open_interest_{unit}": "oi"})
+
+
+def common_periods(obs: pd.DataFrame, areas=EEX_AREAS) -> pd.DataFrame:
+    """Rows whose delivery period is listed, that trade date, by every area in ``areas``
+    that has rows for that product and maturity type on that date."""
+    sub = obs[obs["futures_area"].isin(areas)]
+    keys = ["product", "maturity_type", "trade_date"]
+    n_areas = sub.groupby(keys)["futures_area"].nunique().rename("n_areas")
+    n_listing = sub.groupby(keys + ["delivery_label"])["futures_area"].nunique().rename("n_listing")
+    both = n_listing.reset_index().merge(n_areas.reset_index(), on=keys)
+    common = both.loc[both["n_listing"] == both["n_areas"], keys + ["delivery_label"]]
+    return sub.merge(common, on=keys + ["delivery_label"], how="inner")
+
+
+def daily(obs: pd.DataFrame) -> pd.DataFrame:
+    """One row per area x source x product x maturity x view x trade date."""
+    o = obs.assign(is_null=obs["volume"].isna(), is_zero=obs["volume"].eq(0),
+                   traded=obs["volume"].gt(0), oi_null=obs["oi"].isna())
+    return o.groupby(KEY + ["trade_date"], as_index=False).agg(
+        volume=("volume", "sum"),
+        traded=("traded", "any"),
+        oi=("oi", lambda v: v.sum(min_count=1)),
+        rows=("delivery_label", "size"),
+        volume_null_rows=("is_null", "sum"), volume_zero_rows=("is_zero", "sum"),
+        oi_null_rows=("oi_null", "sum"))
+
+
+def with_periods(day: pd.DataFrame) -> pd.DataFrame:
+    """Each daily row twice: under its calendar month and under the whole window."""
+    return pd.concat([day.assign(period=day["trade_date"].str[:7]), day.assign(period=WINDOW)],
+                     ignore_index=True)
+
+
+def period_table(day: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate daily rows to one row per KEY x period."""
+    d = with_periods(day).sort_values("trade_date")
+    g = d.groupby(KEY + ["period"])
+    out = g.agg(
+        period_first_date=("trade_date", "min"), period_last_date=("trade_date", "max"),
+        trade_dates=("trade_date", "nunique"), days_traded=("traded", "sum"),
+        total_mwh=("volume", "sum"), rows=("rows", "sum"),
+        volume_null_rows=("volume_null_rows", "sum"), volume_zero_rows=("volume_zero_rows", "sum"),
+        avg_open_interest_mwh=("oi", "mean"), oi_null_rows=("oi_null_rows", "sum"),
+    ).reset_index()
+    out["last_open_interest_mwh"] = g["oi"].apply(lambda s: s.iloc[-1]).to_numpy()
+    out["share_days_traded"] = out["days_traded"] / out["trade_dates"]
+    out["avg_daily_mwh_all_days"] = out["total_mwh"] / out["trade_dates"]
+    out["avg_daily_mwh_traded_days"] = out["total_mwh"] / out["days_traded"].where(out["days_traded"] > 0)
+    lab = with_periods(labels).groupby(KEY + ["period"])["delivery_label"].nunique()
+    out["contracts_listed"] = out.set_index(KEY + ["period"]).index.map(lab).to_numpy()
+    return out
+
+
+def add_ratios(table: pd.DataFrame, day: pd.DataFrame) -> pd.DataFrame:
+    """Total volume / the reference's total volume, over the trade dates both have rows.
+    Empty where the reference traded nothing in the period (the ratio is undefined)."""
+    keys = ["product", "maturity_type", "view", "trade_date"]
+    p = with_periods(day)
+    for col, ref in SE3_REFERENCES.items():
+        r = p[p["futures_area"] == ref][keys + ["period", "volume"]]
+        m = p.merge(r, on=keys + ["period"], suffixes=("", "_ref"), how="inner")
+        s = m.groupby(KEY + ["period"])[["volume", "volume_ref"]].sum()
+        ratio = s["volume"] / s["volume_ref"].where(s["volume_ref"] > 0)
+        table[col] = table.set_index(KEY + ["period"]).index.map(ratio).to_numpy()
+    return table
+
+
+def liquidity_tables(eex: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Main (Base, two views, ratios) and Peak (all listed, no ratios) tables in MWh."""
+    eex = in_unit(eex[eex["maturity_type"].isin(MATURITIES)], "mwh")
+    base = eex[eex["product"] == MAIN_PRODUCT]
+    parts = [base.assign(view="all_listed"), common_periods(base).assign(view="common_periods")]
+    base_v = pd.concat(parts, ignore_index=True)
+    base_day = daily(base_v)
+    main = add_ratios(period_table(base_day, base_v), base_day)
+
+    peak = eex[eex["product"] != MAIN_PRODUCT].assign(view="all_listed")
+    return _finish(main, COLUMNS), _finish(period_table(daily(peak), peak), PEAK_COLUMNS)
+
+
+def lots_table(eu: pd.DataFrame) -> pd.DataFrame:
+    """Euronext final readings in lots, all listed, no ratios."""
+    lots = in_unit(eu[eu["maturity_type"].isin(EURONEXT_MATURITIES)], "lots").assign(view="all_listed")
+    t = _finish(period_table(daily(lots), lots), PEAK_COLUMNS)
+    return t.rename(columns=dict(zip(PEAK_COLUMNS, LOTS_COLUMNS)))
+
+
+def _finish(t: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    t["role"] = t["futures_area"].map(lambda a: "reference" if a in REFERENCE_AREAS else "screen")
+    order = {m: i for i, m in enumerate(ALL_MATURITIES)}
+    t = t.sort_values(["view", "futures_area", "product", "maturity_type", "period"],
+                      key=lambda s: s.map(order) if s.name == "maturity_type" else s)
+    for c in ("total_mwh", "avg_daily_mwh_all_days", "avg_daily_mwh_traded_days",
+              "avg_open_interest_mwh", "last_open_interest_mwh"):
+        t[c] = t[c].round(1)
+    for c in ("share_days_traded", "ratio_to_se3_zonal", "ratio_to_nordic_system"):
+        if c in t:
+            t[c] = t[c].round(4)
+    return t[columns].reset_index(drop=True)
+
+
+def contract_dips(obs: pd.DataFrame) -> pd.Series:
+    """Per area and source: trade dates listing fewer contracts than both neighbouring dates."""
+    by = ["futures_area", "source"]
+    n = obs.groupby(by + ["trade_date"]).size().rename("n").reset_index().sort_values(by + ["trade_date"])
+    prev, nxt = n.groupby(by)["n"].shift(1), n.groupby(by)["n"].shift(-1)
+    return n[(n["n"] < prev) & (n["n"] < nxt)].groupby(by)["trade_date"].apply(list)
+
+
+def coverage_table(obs: pd.DataFrame, runs: pd.DataFrame, calendar: list[str]) -> pd.DataFrame:
+    """One row per screen market and reference area; ``calendar`` holds the expected trade dates."""
+    dips = contract_dips(obs)
+    log_from = {s: g["started_at_utc"].min()[:10] for s, g in runs.groupby("source")}
+    rows = []
+    for zone, area in [*FUTURES_AREA_OF.items(), *((a, a) for a in REFERENCE_AREAS)]:
+        sub = obs[obs["futures_area"] == area]
+        sources = sorted(sub["source"].unique())
+        main_src = "EEX" if "EEX" in sources else (sources[0] if sources else "")
+        s = sub[sub["source"] == main_src]
+        dates = sorted(s["trade_date"].unique())
+        expected = [d for d in calendar if dates and dates[0] <= d <= dates[-1]]
+        missing = sorted(set(expected) - set(dates))
+        bad = [r for r in problem_runs(runs, dt.date.fromisoformat(dates[0]), dt.date.fromisoformat(dates[-1]))
+               if r["source"] == main_src and not r["covered_by"]] if dates else []
+        notes = []
+        if area == "IT":
+            notes.append("one EEX IT futures market shared by the seven Italian zones")
+        if zone == "DE-LU":
+            notes.append("DE futures = DE-LU zone (label mapping only)")
+        if area in EURONEXT_ONLY_AREAS:
+            notes.append("Euronext EPAD only; volume in lots, not in MWh (separate table)")
+        if area in ("SE3", "NORDIC") and "EURONEXT" in sources:
+            notes.append("also on Euronext (lots, separate table); never added to EEX")
+        if area in REFERENCE_AREAS:
+            notes.append(REFERENCE_AREAS[area])
+        rows.append({
+            "zone": zone, "futures_area": area,
+            "role": "reference" if area in REFERENCE_AREAS else "screen",
+            "source": main_src, "other_sources": ";".join(x for x in sources if x != main_src),
+            "has_futures_in_source": bool(len(s)),
+            "products_listed": ";".join(sorted(s["product"].unique())),
+            "maturities_listed": ";".join(m for m in ALL_MATURITIES if m in set(s["maturity_type"])),
+            "first_trade_date": dates[0] if dates else "", "last_trade_date": dates[-1] if dates else "",
+            "trade_dates": len(dates), "missing_dates": len(missing),
+            "missing_date_list": ";".join(missing),
+            "contract_dip_dates": ";".join(dips.get((area, main_src), [])),
+            "run_log_from": log_from.get(main_src, ""),
+            "uncovered_problem_runs": ";".join(f"{r['started']} {r['status']}" for r in bad),
+            "notes": "; ".join(notes),
+        })
+    return pd.DataFrame(rows)
+
+
+def build(archive: Path, euronext_dir: Path | None = None) -> dict:
+    """All tables. Euronext readings come from the archive plus, when given, the raw snapshots."""
+    obs, runs = read_archive(archive)
+    eex = obs[obs["source"] == "EEX"]
+    data_date = eex["trade_date"].max()
+    eu = obs[obs["source"] == "EURONEXT"]
+    eu_loaded = eu["trade_date"].max() if len(eu) else "none"
+    if euronext_dir:
+        eu = pd.concat([eu, read_euronext_csvs(euronext_dir)], ignore_index=True)
+    eu = euronext_final(eu, data_date)
+    main, peak = liquidity_tables(eex)
+    coverage = coverage_table(pd.concat([eex, eu], ignore_index=True), runs,
+                              sorted(eex["trade_date"].unique()))
+    return {"main": main, "peak": peak, "lots": lots_table(eu), "coverage": coverage,
+            "data_date": data_date, "eu_loaded": eu_loaded}
+
+
+def _md(frame: pd.DataFrame) -> str:
+    rows = [frame.columns, ["---"] * frame.shape[1], *frame.itertuples(index=False)]
+    return "\n".join("| " + " | ".join(map(str, r)) + " |" for r in rows)
+
+
+def _num(v: float) -> str:
+    return "" if pd.isna(v) else f"{v:,.0f}" if abs(v) >= 10 else f"{v:.3g}"
+
+
+def _pct(v: float) -> str:
+    return "" if pd.isna(v) else f"{v:.0%}"
+
+
+def _shares(window: pd.DataFrame, area: str) -> str:
+    """Share of trade dates with volume, Month / Quarter / Year, from a table's window rows."""
+    s = window[window["futures_area"] == area].set_index("maturity_type")["share_days_traded"]
+    return " / ".join(_pct(s.get(m)) or "–" for m in MATURITIES)
+
+
+def headline(table: pd.DataFrame, areas, maturities, cells: dict) -> pd.DataFrame:
+    """Whole window, all listed: one row per area, maturity types side by side in each cell."""
+    w = table[(table["period"] == WINDOW) & (table["view"] == "all_listed")]
+    w = w.set_index(["futures_area", "maturity_type"])
+    rows = []
+    for a in (x for x in areas if x in w.index.get_level_values(0)):
+        r = {"area": a + (" (reference)" if a in REFERENCE_AREAS else "")}
+        for label, (col, f) in cells.items():
+            r[label] = " / ".join(f(w.loc[(a, m), col]) if (a, m) in w.index else "–" for m in maturities)
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def render_report(res: dict, names: dict[str, str], archive_name: str) -> str:
+    """Fill the Markdown template with this run's numbers."""
+    main, lots, cov = res["main"], res["lots"], res["coverage"]
+    w = main[main["period"] == WINDOW]
+    lw = lots[lots["period"] == WINDOW]
+    listed = lambda s: ", ".join(s) or "none"
+    gaps = cov[cov["missing_dates"] > 0]
+    problems = cov[cov["uncovered_problem_runs"].fillna("") != ""]
+    main_cells = {"days traded": ("share_days_traded", _pct), "avg MWh/day": ("avg_daily_mwh_all_days", _num),
+                  "÷ SE3 zonal": ("ratio_to_se3_zonal", _num), "÷ Nordic": ("ratio_to_nordic_system", _num)}
+    lots_cells = {"days traded": ("share_days_traded", _pct), "avg lots/day": ("avg_daily_lots_all_days", _num),
+                  "avg open interest (lots)": ("avg_open_interest_lots", _num)}
+    return Template(REPORT_TEMPLATE.read_text(encoding="utf-8")).substitute(
+        built=f"{dt.datetime.now(dt.UTC):%Y-%m-%d %H:%M}", archive=archive_name, schema=SCHEMA_VERSION,
+        first=w["period_first_date"].min(), last=w["period_last_date"].max(),
+        n_days=int(w["trade_dates"].max()),
+        main_file=names["main"], peak_file=names["peak"], lots_file=names["lots"],
+        coverage_file=names["coverage"],
+        headline=_md(headline(main, HEADLINE_ORDER, MATURITIES, main_cells)),
+        lots_headline=_md(headline(lots, EURONEXT_AREAS, EURONEXT_MATURITIES, lots_cells)),
+        eu_first=lw["period_first_date"].min(), eu_last=lw["period_last_date"].max(),
+        eu_days=int(lw["trade_dates"].max()) if len(lw) else 0, eu_loaded=res["eu_loaded"],
+        se3_eex_share=_shares(w[w["view"] == "all_listed"], "SE3"), se3_eu_share=_shares(lw, "SE3"),
+        mapping=_md(cov.groupby("futures_area", sort=False)["zone"].apply(", ".join).reset_index()),
+        run_log=cov.loc[cov["source"] == "EEX", "run_log_from"].min(),
+        euronext=listed(cov.loc[cov["source"] == "EURONEXT", "zone"]),
+        no_futures=listed(cov.loc[~cov["has_futures_in_source"], "zone"]),
+        gaps=listed(f"{z} ({n}: {d.replace(';', ', ')})"
+                    for z, n, d in zip(gaps["zone"], gaps["missing_dates"], gaps["missing_date_list"])),
+        problems=listed(f"{z}: {p}" for z, p in zip(problems["zone"], problems["uncovered_problem_runs"])),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--archive", type=Path, required=True)
+    ap.add_argument("--euronext-dir", type=Path, help="the collector's data/raw folder")
+    ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    args = ap.parse_args(argv)
+    eu_dir = args.euronext_dir.expanduser() if args.euronext_dir else None
+    res = build(args.archive.expanduser(), eu_dir)
+    d = res["data_date"]
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    names = {}
+    for name, stem in (("main", f"futures_liquidity_{d}"), ("peak", f"futures_liquidity_peak_{d}"),
+                       ("lots", f"futures_liquidity_euronext_lots_{d}"),
+                       ("coverage", f"futures_liquidity_coverage_{d}")):
+        path = args.out_dir / f"{stem}.csv"
+        res[name].to_csv(path, index=False)
+        names[name] = path.name
+        print(f"wrote {path} ({len(res[name])} rows)")
+    report = args.out_dir / f"futures_liquidity_{d}_report.md"
+    report.write_text(render_report(res, names, args.archive.name), encoding="utf-8")
+    print(f"wrote {report}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
