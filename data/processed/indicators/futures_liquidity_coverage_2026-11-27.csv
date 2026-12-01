@@ -4,7 +4,7 @@ NL,NL,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,
 DE-LU,DE,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,DE futures = DE-LU zone (label mapping only)
 ES,ES,screen,EEX,,True,Base;PeakMo-Su,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,
 PL,PL,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,
-LT,LT,screen,EURONEXT,,True,Base,Month;Quarter;Year,2026-09-18,2026-10-12,12,0,,,2026-09-19,,"Euronext EPAD only; volume in lots, not in MWh (separate table)"
+LT,LT,screen,EURONEXT,,True,Base,Month;Quarter;Year,2026-09-18,2026-11-27,46,5,2026-09-23;2026-09-24;2026-09-29;2026-09-30;2026-10-01,2026-09-21;2026-09-25;2026-10-05;2026-10-08,2026-09-19,,"Euronext EPAD only; volume in lots, not in MWh (separate table)"
 IT-NORD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-CNOR,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-CSUD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones

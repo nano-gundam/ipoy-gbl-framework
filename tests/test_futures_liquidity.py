@@ -14,6 +14,7 @@ from metrics.futures_liquidity import (
     COLUMNS,
     EEX_AREAS,
     FUTURES_AREA_OF,
+    LOTS_COLUMNS,
     PEAK_COLUMNS,
     build,
 )
@@ -21,14 +22,28 @@ from metrics.futures_liquidity import (
 SEP = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
 OCT = ["2026-10-01"]
 _COLS = ["source", "trade_date", "bidding_zone", "zone_kind", "product", "maturity_type",
-         "delivery_label", "volume_mwh", "open_interest_mwh"]
+         "delivery_label", "volume_mwh", "open_interest_mwh", "volume_lots", "open_interest_lots",
+         "source_timestamp", "retrieved_at_utc"]
 _MATURITY = {"Cal-2027": "Year", "Cal-2036": "Year", "Q1-2027": "Quarter", "Dec-2026": "Month"}
 OK_RUN = ("EEX", "2026-09-01T20:00:00+00:00", "ok")
 
 
 def row(date, area, volume, label="Cal-2027", product="Base", oi=1000.0, source="EEX"):
     kind = "system" if area == "NORDIC" else "zonal"
-    return dict(zip(_COLS, (source, date, area, kind, product, _MATURITY[label], label, volume, oi)))
+    return dict(zip(_COLS, (source, date, area, kind, product, _MATURITY[label], label, volume, oi,
+                            None, None, "", "")))
+
+
+def eu_row(date, area, lots, stamp="16:00", label="Cal-2027", stamp_date=None, retrieved=""):
+    """A Euronext reading in lots, stamped on the exchange clock."""
+    kind = "system" if area == "NORDIC" else "epad"
+    return dict(zip(_COLS, ("EURONEXT", date, area, kind, "Base", _MATURITY[label], label, None, None,
+                            lots, 50.0, f"{stamp_date or date}T{stamp}", retrieved)))
+
+
+def write_snapshot(raw: Path, name: str, rows: list[dict]) -> None:
+    (raw / "2026").mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows, columns=_COLS).to_csv(raw / "2026" / f"{name}_euronext.csv", index=False)
 
 
 def base_rows(dates=SEP + OCT, volume=1000.0, areas=EEX_AREAS, **kw) -> list[dict]:
@@ -172,6 +187,46 @@ def test_open_interest_average_and_last_day(tmp_path):
     assert nl.avg_open_interest_mwh == 200.0      # unknown days are left out, not taken as zero
     assert math.isnan(nl.last_open_interest_mwh)  # the last trade date's value, even if unknown
     assert nl.oi_null_rows == 1
+
+
+def lots_row(table, area, period, maturity="Year") -> pd.Series:
+    hit = table[(table.futures_area == area) & (table.period == period) & (table.maturity_type == maturity)]
+    assert len(hit) == 1, hit
+    return hit.iloc[0]
+
+
+def test_euronext_reading_before_cutoff_is_dropped(tmp_path):
+    rows = base_rows() + [eu_row(SEP[0], "LT", 7.0, stamp="14:30"), eu_row(SEP[1], "LT", 3.0)]
+    lt = lots_row(build(make_archive(tmp_path, rows))["lots"], "LT", "2026-09")
+    assert lt.trade_dates == 1 and lt.total_lots == 3.0
+
+
+def test_euronext_keeps_latest_final_reading_from_archive_and_snapshots(tmp_path):
+    rows = base_rows() + [eu_row(SEP[0], "SE3", 2.0, stamp="15:10")]
+    raw = tmp_path / "raw"
+    write_snapshot(raw, "2026-09-01_160000", [eu_row(SEP[0], "SE3", 5.0, stamp="15:58")])
+    write_snapshot(raw, "2026-09-02_040000", [eu_row(SEP[0], "SE3", 6.0, stamp="16:10"),
+                                              eu_row(SEP[1], "SE3", 4.0, stamp="10:00")])
+    res = build(make_archive(tmp_path, rows), raw)
+    se3 = lots_row(res["lots"], "SE3", "2026-09")
+    assert se3.total_lots == 6.0                  # one reading per day: the latest stamp
+    assert se3.trade_dates == 1                   # 2 Sep only has a pre-cutoff reading
+    assert pick(res["main"], "SE3", "2026-09").total_mwh == 4000.0   # EEX untouched
+
+
+def test_lots_table_is_in_lots_without_ratios_and_cut_at_the_eex_last_date(tmp_path):
+    rows = base_rows() + [eu_row(d, "NORDIC", 10.0) for d in SEP + OCT + ["2026-10-02"]]
+    lots = build(make_archive(tmp_path, rows))["lots"]
+    assert list(lots.columns) == LOTS_COLUMNS
+    assert not any("mwh" in c or c.startswith("ratio_") for c in lots.columns)
+    assert lots_row(lots, "NORDIC", "window").period_last_date == OCT[0]
+
+
+def test_lt_coverage_reads_euronext_against_the_eex_calendar(tmp_path):
+    rows = base_rows() + [eu_row(d, "LT", 1.0) for d in (SEP[0], SEP[3], OCT[0])]
+    lt = build(make_archive(tmp_path, rows))["coverage"].set_index("zone").loc["LT"]
+    assert lt.source == "EURONEXT" and lt.has_futures_in_source
+    assert lt.missing_date_list == f"{SEP[1]};{SEP[2]}"
 
 
 @pytest.mark.skipif(not os.environ.get("FUTURES_LIQUIDITY_ARCHIVE"),

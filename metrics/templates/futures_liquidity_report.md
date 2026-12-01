@@ -2,8 +2,8 @@
 
 Built $built UTC from `$archive` · $schema · EEX trade dates $first to $last ($n_days days)
 
-Files: `$main_file` (Base), `$peak_file` (Peak, PeakMo-Su), `$coverage_file` (coverage and
-the screen-market to futures-area map).
+Files: `$main_file` (EEX Base), `$peak_file` (EEX Peak, PeakMo-Su), `$lots_file` (Euronext,
+in lots), `$coverage_file` (coverage and the screen-market to futures-area map).
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -17,6 +17,16 @@ $headline
 
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
+
+## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
+
+Trade dates $eu_first to $eu_last ($eu_days with a final reading). LT trades only here.
+
+$lots_headline
+
+Lots are not MWh and are not compared with the EEX table or with each other's lot sizes until
+the conversion is set (question 6). Nordic system rows are the system contract; SE3 and LT rows
+are their EPAD contracts. `–`: not listed.
 
 ## Read this before using the numbers
 
@@ -32,7 +42,8 @@ $headline
 - **Venues are never added.** SE3 and the Nordic system also trade on Euronext. Those volumes
   are in lots, not MWh, and are kept apart from EEX.
 - **The collector's run log starts $run_log.** Earlier trade dates were backfilled in one run,
-  so a partial collection before then could not be detected.
+  so a partial collection before then could not be detected. Euronext snapshots not yet loaded
+  into the archive have no run log; their coverage is judged from the readings alone.
 
 ## Coverage
 
@@ -40,7 +51,7 @@ Screen market to futures area:
 
 $mapping
 
-- Markets read from Euronext only (lots, not in these tables): $euronext.
+- Markets read from Euronext only (lots table only): $euronext.
 - Markets with no futures in any source: $no_futures.
 - Trade dates missing for a market: $gaps.
 - Collector runs that did not end `ok` and were not re-collected: $problems.
@@ -49,12 +60,18 @@ $mapping
 
 ```
 gh release download eex-db --pattern power_futures.sqlite --repo nano-gundam/ipoy-euronext-collector --dir ~/data/ipoy
-python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite
+git clone --filter=blob:none --sparse https://github.com/nano-gundam/ipoy-euronext-collector ~/data/ipoy/ipoy-euronext-collector
+git -C ~/data/ipoy/ipoy-euronext-collector sparse-checkout set data/raw
+python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite \
+    --euronext-dir ~/data/ipoy/ipoy-euronext-collector/data/raw
 ```
 
-The archive is the collector's official database (`eex-db` release, refreshed daily). It stays
-outside this repository: EEX terms allow private use, not republication of the raw rows, so
-only these derived tables are committed. Files are named by the archive's last EEX trade date.
+The archive is the collector's official database (`eex-db` release, refreshed daily). Euronext
+readings come from the archive (loaded up to $eu_loaded) and from the raw two-hourly snapshots
+the collector commits after that. Both stay outside this repository: EEX terms allow private
+use, not republication of the raw rows, so only these derived tables are committed. Files are
+named by the archive's last EEX trade date; Euronext readings after it are left out so every
+table covers the same window.
 
 Decisions taken for this delivery, open to revision by Methodology:
 
@@ -78,14 +95,20 @@ Decisions taken for this delivery, open to revision by Methodology:
 - **Contract-count dips** (working rule): a trade date where an area lists fewer contracts than
   on both neighbouring trade dates is flagged in the coverage table. The contract universe
   rolls over time, so completeness is judged against neighbouring days, not the whole archive.
-- **Euronext** readings stamped before 15:00 CET may still hold the previous session's values;
-  the same cutoff as the forward-price table applies when Euronext rows are used.
+- **Euronext final readings:** a reading stamped before 15:00 CET may still hold the previous
+  session's values and is dropped (the forward-price table's cutoff). A contract read several
+  times after the cutoff keeps the latest stamp, since volume still grows after 15:00
+  (working rule). Expected trade dates are the EEX trade dates, so a day with no final
+  Euronext reading shows as missing.
+- **Euronext units:** volume and open interest stay in lots (question 6).
 
 ## Questions for Methodology (and Flower where marked)
 
 1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
    contract, or the Euronext system contract plus the SE3 EPAD. All are shown; none is chosen.
-   *(Methodology and Flower)*
+   The venue matters: the Euronext SE3 EPAD traded on $se3_eu_share of trade dates
+   (Month / Quarter / Year, from $eu_first), the EEX SE3 zonal contract on $se3_eex_share
+   (from $first). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
 2. **Is a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*

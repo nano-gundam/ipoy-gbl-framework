@@ -1,9 +1,9 @@
 # Futures liquidity for Gate 4 (PW04-CD-01, part B)
 
-Built 2026-11-30 18:13 UTC from `power_futures.sqlite` · futures-liquidity-0.1 · EEX trade dates 2026-08-06 to 2026-11-27 (82 days)
+Built 2026-12-01 00:20 UTC from `power_futures.sqlite` · futures-liquidity-0.2 · EEX trade dates 2026-08-06 to 2026-11-27 (82 days)
 
-Files: `futures_liquidity_2026-11-27.csv` (Base), `futures_liquidity_peak_2026-11-27.csv` (Peak, PeakMo-Su), `futures_liquidity_coverage_2026-11-27.csv` (coverage and
-the screen-market to futures-area map).
+Files: `futures_liquidity_2026-11-27.csv` (EEX Base), `futures_liquidity_peak_2026-11-27.csv` (EEX Peak, PeakMo-Su), `futures_liquidity_euronext_lots_2026-11-27.csv` (Euronext,
+in lots), `futures_liquidity_coverage_2026-11-27.csv` (coverage and the screen-market to futures-area map).
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -26,6 +26,20 @@ No futures price here is used for any forecast.
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
 
+## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
+
+Trade dates 2026-09-18 to 2026-11-27 (46 with a final reading). LT trades only here.
+
+| area | days traded | avg lots/day | avg open interest (lots) |
+| --- | --- | --- | --- |
+| NORDIC (reference) | 15% / 22% / 100% / 100% / 100% | 2.8 / 3.7 / 378 / 262 / 103 | 18 / 34 / 15,428 / 7,325 / 9,252 |
+| SE3 | – / – / 61% / 54% / 76% | – / – / 16 / 12 / 12 | – / – / 4,621 / 645 / 2,598 |
+| LT | – / – / 22% / 13% / 0% | – / – / 0.3 / 0.2 / 0 | – / – / 16 / 6.5 / 6.9 |
+
+Lots are not MWh and are not compared with the EEX table or with each other's lot sizes until
+the conversion is set (question 6). Nordic system rows are the system contract; SE3 and LT rows
+are their EPAD contracts. `–`: not listed.
+
 ## Read this before using the numbers
 
 - **No yearly history.** The archive starts on 2026-08-06. "Per year" means 2026 to date, about
@@ -40,7 +54,8 @@ No futures price here is used for any forecast.
 - **Venues are never added.** SE3 and the Nordic system also trade on Euronext. Those volumes
   are in lots, not MWh, and are kept apart from EEX.
 - **The collector's run log starts 2026-09-19.** Earlier trade dates were backfilled in one run,
-  so a partial collection before then could not be detected.
+  so a partial collection before then could not be detected. Euronext snapshots not yet loaded
+  into the archive have no run log; their coverage is judged from the readings alone.
 
 ## Coverage
 
@@ -57,21 +72,27 @@ Screen market to futures area:
 | IT | IT-NORD, IT-CNOR, IT-CSUD, IT-SUD, IT-CALA, IT-SICI, IT-SARD |
 | NORDIC | NORDIC |
 
-- Markets read from Euronext only (lots, not in these tables): LT.
+- Markets read from Euronext only (lots table only): LT.
 - Markets with no futures in any source: none.
-- Trade dates missing for a market: none.
+- Trade dates missing for a market: LT (5: 2026-09-23, 2026-09-24, 2026-09-29, 2026-09-30, 2026-10-01).
 - Collector runs that did not end `ok` and were not re-collected: none.
 
 ## How this was built
 
 ```
 gh release download eex-db --pattern power_futures.sqlite --repo nano-gundam/ipoy-euronext-collector --dir ~/data/ipoy
-python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite
+git clone --filter=blob:none --sparse https://github.com/nano-gundam/ipoy-euronext-collector ~/data/ipoy/ipoy-euronext-collector
+git -C ~/data/ipoy/ipoy-euronext-collector sparse-checkout set data/raw
+python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite \
+    --euronext-dir ~/data/ipoy/ipoy-euronext-collector/data/raw
 ```
 
-The archive is the collector's official database (`eex-db` release, refreshed daily). It stays
-outside this repository: EEX terms allow private use, not republication of the raw rows, so
-only these derived tables are committed. Files are named by the archive's last EEX trade date.
+The archive is the collector's official database (`eex-db` release, refreshed daily). Euronext
+readings come from the archive (loaded up to 2026-10-12) and from the raw two-hourly snapshots
+the collector commits after that. Both stay outside this repository: EEX terms allow private
+use, not republication of the raw rows, so only these derived tables are committed. Files are
+named by the archive's last EEX trade date; Euronext readings after it are left out so every
+table covers the same window.
 
 Decisions taken for this delivery, open to revision by Methodology:
 
@@ -95,14 +116,20 @@ Decisions taken for this delivery, open to revision by Methodology:
 - **Contract-count dips** (working rule): a trade date where an area lists fewer contracts than
   on both neighbouring trade dates is flagged in the coverage table. The contract universe
   rolls over time, so completeness is judged against neighbouring days, not the whole archive.
-- **Euronext** readings stamped before 15:00 CET may still hold the previous session's values;
-  the same cutoff as the forward-price table applies when Euronext rows are used.
+- **Euronext final readings:** a reading stamped before 15:00 CET may still hold the previous
+  session's values and is dropped (the forward-price table's cutoff). A contract read several
+  times after the cutoff keeps the latest stamp, since volume still grows after 15:00
+  (working rule). Expected trade dates are the EEX trade dates, so a day with no final
+  Euronext reading shows as missing.
+- **Euronext units:** volume and open interest stay in lots (question 6).
 
 ## Questions for Methodology (and Flower where marked)
 
 1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
    contract, or the Euronext system contract plus the SE3 EPAD. All are shown; none is chosen.
-   *(Methodology and Flower)*
+   The venue matters: the Euronext SE3 EPAD traded on 61% / 54% / 76% of trade dates
+   (Month / Quarter / Year, from 2026-09-18), the EEX SE3 zonal contract on 17% / 9% / 4%
+   (from 2026-08-06). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
 2. **Is a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*
