@@ -262,8 +262,11 @@ def build(archive: Path, euronext_dir: Path | None = None) -> dict:
 
 
 def _md(frame: pd.DataFrame) -> str:
-    rows = [frame.columns, ["---"] * frame.shape[1], *frame.itertuples(index=False)]
-    return "\n".join("| " + " | ".join(map(str, r)) + " |" for r in rows)
+    """A Markdown table with its columns padded to line up."""
+    rows = [list(map(str, r)) for r in [frame.columns, *frame.itertuples(index=False)]]
+    width = [max(len(r[i]) for r in rows) for i in range(frame.shape[1])]
+    line = lambda r: "| " + " | ".join(c.ljust(w) for c, w in zip(r, width)) + " |"
+    return "\n".join([line(rows[0]), line(["-" * w for w in width]), *map(line, rows[1:])])
 
 
 def _num(v: float) -> str:

@@ -1,6 +1,6 @@
 # Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built on 2026-12-01 21:21 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
+Built on 2026-12-01 21:48 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
 EEX trade dates: 2026-08-06 to 2026-11-27, 82 days.
 
 Files:
@@ -18,15 +18,15 @@ No futures price here is used for any forecast.
 
 ## Headline: Base, whole window, Month / Quarter / Year
 
-| area | days traded | avg MWh/day | ÷ SE3 zonal | ÷ Nordic |
-| --- | --- | --- | --- | --- |
-| DE | 100% / 100% / 100% | 8,369,757 / 8,152,811 / 10,835,922 | 32,532 / 17,970 / 1,609 | 264 / 185 / 206 |
-| IT | 100% / 100% / 100% | 805,209 / 779,074 / 1,021,105 | 3,130 / 1,717 / 152 | 25 / 18 / 19 |
-| ES | 100% / 100% / 100% | 282,013 / 352,049 / 791,949 | 1,096 / 776 / 118 | 8.9 / 7.98 / 15 |
-| NL | 100% / 100% / 100% | 114,536 / 182,850 / 384,206 | 445 / 403 / 57 | 3.61 / 4.15 / 7.32 |
-| NORDIC (reference) | 100% / 99% / 95% | 31,696 / 44,107 / 52,476 | 123 / 97 / 7.79 | 1 / 1 / 1 |
-| SE3 | 17% / 9% / 4% | 257 / 454 / 6,736 | 1 / 1 / 1 | 0.0081 / 0.0103 / 0.128 |
-| PL | 26% / 18% / 1% | 901 / 1,167 / 107 | 3.5 / 2.57 / 0.0159 | 0.0284 / 0.0265 / 0.002 |
+| area               | days traded        | avg MWh/day                        | ÷ SE3 zonal             | ÷ Nordic                |
+| ------------------ | ------------------ | ---------------------------------- | ----------------------- | ----------------------- |
+| DE                 | 100% / 100% / 100% | 8,369,757 / 8,152,811 / 10,835,922 | 32,532 / 17,970 / 1,609 | 264 / 185 / 206         |
+| IT                 | 100% / 100% / 100% | 805,209 / 779,074 / 1,021,105      | 3,130 / 1,717 / 152     | 25 / 18 / 19            |
+| ES                 | 100% / 100% / 100% | 282,013 / 352,049 / 791,949        | 1,096 / 776 / 118       | 8.9 / 7.98 / 15         |
+| NL                 | 100% / 100% / 100% | 114,536 / 182,850 / 384,206        | 445 / 403 / 57          | 3.61 / 4.15 / 7.32      |
+| NORDIC (reference) | 100% / 99% / 95%   | 31,696 / 44,107 / 52,476           | 123 / 97 / 7.79         | 1 / 1 / 1               |
+| SE3                | 17% / 9% / 4%      | 257 / 454 / 6,736                  | 1 / 1 / 1               | 0.0081 / 0.0103 / 0.128 |
+| PL                 | 26% / 18% / 1%     | 901 / 1,167 / 107                  | 3.5 / 2.57 / 0.0159     | 0.0284 / 0.0265 / 0.002 |
 
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
@@ -35,14 +35,14 @@ No futures price here is used for any forecast.
 
 Trade dates 2026-09-18 to 2026-11-27 (46 with a final reading). LT trades only here.
 
-| area | days traded | avg lots/day | avg open interest (lots) |
-| --- | --- | --- | --- |
+| area               | days traded                    | avg lots/day                | avg open interest (lots)         |
+| ------------------ | ------------------------------ | --------------------------- | -------------------------------- |
 | NORDIC (reference) | 15% / 22% / 100% / 100% / 100% | 2.8 / 3.7 / 378 / 262 / 103 | 18 / 34 / 15,428 / 7,325 / 9,252 |
-| SE3 | – / – / 61% / 54% / 76% | – / – / 16 / 12 / 12 | – / – / 4,621 / 645 / 2,598 |
-| LT | – / – / 22% / 13% / 0% | – / – / 0.3 / 0.2 / 0 | – / – / 16 / 6.5 / 6.9 |
+| SE3                | – / – / 61% / 54% / 76%        | – / – / 16 / 12 / 12        | – / – / 4,621 / 645 / 2,598      |
+| LT                 | – / – / 22% / 13% / 0%         | – / – / 0.3 / 0.2 / 0       | – / – / 16 / 6.5 / 6.9           |
 
 Lots are not MWh, so this table is not compared with the EEX table until the conversion is set
-(question 6). The Nordic row is the system contract; the SE3 and LT rows are their EPAD
+(question 5). The Nordic row is the system contract; the SE3 and LT rows are their EPAD
 contracts. `–`: not listed.
 
 ## Read this before using the numbers
@@ -66,16 +66,16 @@ contracts. `–`: not listed.
 
 Screen market to futures area:
 
-| futures_area | zone |
-| --- | --- |
-| SE3 | SE3 |
-| NL | NL |
-| DE | DE-LU |
-| ES | ES |
-| PL | PL |
-| LT | LT |
-| IT | IT-NORD, IT-CNOR, IT-CSUD, IT-SUD, IT-CALA, IT-SICI, IT-SARD |
-| NORDIC | NORDIC |
+| futures_area | zone                                                         |
+| ------------ | ------------------------------------------------------------ |
+| SE3          | SE3                                                          |
+| NL           | NL                                                           |
+| DE           | DE-LU                                                        |
+| ES           | ES                                                           |
+| PL           | PL                                                           |
+| LT           | LT                                                           |
+| IT           | IT-NORD, IT-CNOR, IT-CSUD, IT-SUD, IT-CALA, IT-SICI, IT-SARD |
+| NORDIC       | NORDIC                                                       |
 
 - Markets read from Euronext only (lots table only): LT.
 - Markets with no futures in any source: none.
@@ -126,9 +126,9 @@ Decisions taken for this delivery, open to revision by Methodology:
   times after the cutoff keeps the latest stamp, since volume still grows after 15:00
   (working rule). Expected trade dates are the EEX trade dates, so a day with no final
   Euronext reading shows as missing.
-- **Euronext units:** volume and open interest stay in lots (question 6).
+- **Euronext units:** volume and open interest stay in lots (question 5).
 
-## Questions for Methodology (and Flower where marked)
+## Questions for Flower and Methodology
 
 1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
    contract, or the Euronext system contract plus the SE3 EPAD. All are shown; none is chosen.
@@ -138,43 +138,42 @@ Decisions taken for this delivery, open to revision by Methodology:
 2. **Is a window of a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*
-3. **Is the test scored in the Tier 1 screen?** *(already open in the brief)*
-4. **How is the OTC share handled:** a caveat only, or an adjustment from a published source?
-5. **SE3 zonal is too thin to be a stable yardstick.** Most monthly ratios to it are empty and the
+3. **How is the OTC share handled:** a caveat only, or an adjustment from a published source?
+4. **SE3 zonal is too thin to be a stable yardstick.** Most monthly ratios to it are empty and the
    rest swing widely. Should the rule read the whole-window ratio only, or use the Nordic system
    contract as the yardstick?
-6. **Euronext lots to MWh.** Euronext publishes volume and open interest in lots. Converting needs
+5. **Euronext lots to MWh.** Euronext publishes volume and open interest in lots. Converting needs
    the lot size (MW) times the hours in the delivery period. Until that is set, LT cannot be
    compared with the EEX markets in MWh.
-7. **All listed contracts or common delivery periods?** DE lists 28 months ahead, SE3 and PL 10.
+6. **All listed contracts or common delivery periods?** DE lists 28 months ahead, SE3 and PL 10.
    Both views are given.
-8. **Does one Italian futures market score the same for all seven Italian zones?**
-9. **Should open interest feed the test** beside traded volume, or stay as context?
-10. **Base only?** Peak is reported separately and not compared with SE3, which has no Peak
-    contract. Does the test read Base alone?
-11. **A null EEX volume is read as no trade.** EEX never writes a zero, so the two cannot be told
+7. **Does one Italian futures market score the same for all seven Italian zones?**
+8. **Should open interest feed the test** beside traded volume, or stay as context?
+9. **Base only?** Peak is reported separately and not compared with SE3, which has no Peak
+   contract. Does the test read Base alone?
+10. **A null EEX volume is read as no trade.** EEX never writes a zero, so the two cannot be told
     apart in the data. Is that reading acceptable?
-12. **Does EEX traded volume include OTC trades registered for clearing?** DE averages about
+11. **Does EEX traded volume include OTC trades registered for clearing?** DE averages about
     27 TWh a day across Month, Quarter and Year, which looks large for on-exchange trading
     alone. If it does, the OTC caveat above covers only bilateral trades that are never
     cleared. *(Flower)*
 
 ## Columns
 
-| Column | Meaning |
-| --- | --- |
-| `futures_area`, `source`, `role` | Exchange area (`DE`, `IT`, `NORDIC`, ...), exchange, `screen` or `reference` (Nordic system) |
-| `product`, `maturity_type` | Base / Peak / PeakMo-Su; Month, Quarter or Year contracts, never mixed |
-| `view` | `all_listed`: every contract the area lists. `common_periods`: only delivery periods every area lists that day |
-| `period`, `period_first_date`, `period_last_date` | Calendar month of trade dates (`2026-09`) or `window` (all of them) |
-| `trade_dates`, `days_traded`, `share_days_traded` | Exchange trade dates in the period; those with any volume; their share |
-| `total_mwh` | Exchange-cleared volume over the period |
-| `avg_daily_mwh_all_days` | `total_mwh` / `trade_dates`: days without a trade count as zero |
-| `avg_daily_mwh_traded_days` | `total_mwh` / `days_traded`: how much trades on a day when anything trades |
-| `ratio_to_se3_zonal`, `ratio_to_nordic_system` | Volume / SE3's volume on the same trade dates. Empty when SE3 traded nothing. Main table only |
-| `contracts_listed` | Delivery periods the area listed during the period |
-| `rows`, `volume_null_rows`, `volume_zero_rows` | Contract-day rows; those with no volume reported; those reported as zero |
-| `avg_open_interest_mwh`, `last_open_interest_mwh`, `oi_null_rows` | Open positions: daily total averaged over the period, the total on its last trade date, rows without a value |
+| Column                                                            | Meaning                                                                                                        |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `futures_area`, `source`, `role`                                  | Exchange area (`DE`, `IT`, `NORDIC`, ...), exchange, `screen` or `reference` (Nordic system)                   |
+| `product`, `maturity_type`                                        | Base / Peak / PeakMo-Su; Month, Quarter or Year contracts, never mixed                                         |
+| `view`                                                            | `all_listed`: every contract the area lists. `common_periods`: only delivery periods every area lists that day |
+| `period`, `period_first_date`, `period_last_date`                 | Calendar month of trade dates (`2026-09`) or `window` (all of them)                                            |
+| `trade_dates`, `days_traded`, `share_days_traded`                 | Exchange trade dates in the period; those with any volume; their share                                         |
+| `total_mwh`                                                       | Exchange-cleared volume over the period                                                                        |
+| `avg_daily_mwh_all_days`                                          | `total_mwh` / `trade_dates`: days without a trade count as zero                                                |
+| `avg_daily_mwh_traded_days`                                       | `total_mwh` / `days_traded`: how much trades on a day when anything trades                                     |
+| `ratio_to_se3_zonal`, `ratio_to_nordic_system`                    | Volume / SE3's volume on the same trade dates. Empty when SE3 traded nothing. Main table only                  |
+| `contracts_listed`                                                | Delivery periods the area listed during the period                                                             |
+| `rows`, `volume_null_rows`, `volume_zero_rows`                    | Contract-day rows; those with no volume reported; those reported as zero                                       |
+| `avg_open_interest_mwh`, `last_open_interest_mwh`, `oi_null_rows` | Open positions: daily total averaged over the period, the total on its last trade date, rows without a value   |
 
 In the Euronext table the same columns end in `_lots` instead of `_mwh`.
 
