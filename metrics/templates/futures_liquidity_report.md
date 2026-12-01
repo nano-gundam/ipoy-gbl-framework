@@ -1,9 +1,14 @@
-# Futures liquidity for Gate 4 (PW04-CD-01, part B)
+# Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built $built UTC from `$archive` · $schema · EEX trade dates $first to $last ($n_days days)
+Built on ${built} UTC from `${archive}` (table version ${schema}).
+EEX trade dates: ${first} to ${last}, ${n_days} days.
 
-Files: `$main_file` (EEX Base), `$peak_file` (EEX Peak, PeakMo-Su), `$lots_file` (Euronext,
-in lots), `$coverage_file` (coverage and the screen-market to futures-area map).
+Files:
+
+- `${main_file}`: EEX Base, in MWh, with the ratios to SE3
+- `${peak_file}`: EEX Peak and PeakMo-Su, in MWh
+- `${lots_file}`: Euronext, in lots
+- `${coverage_file}`: coverage and the screen-market to futures-area map
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -13,24 +18,24 @@ No futures price here is used for any forecast.
 
 ## Headline: Base, whole window, Month / Quarter / Year
 
-$headline
+${headline}
 
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
 
 ## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
 
-Trade dates $eu_first to $eu_last ($eu_days with a final reading). LT trades only here.
+Trade dates ${eu_first} to ${eu_last} (${eu_days} with a final reading). LT trades only here.
 
-$lots_headline
+${lots_headline}
 
-Lots are not MWh and are not compared with the EEX table or with each other's lot sizes until
-the conversion is set (question 6). Nordic system rows are the system contract; SE3 and LT rows
-are their EPAD contracts. `–`: not listed.
+Lots are not MWh, so this table is not compared with the EEX table until the conversion is set
+(question 6). The Nordic row is the system contract; the SE3 and LT rows are their EPAD
+contracts. `–`: not listed.
 
 ## Read this before using the numbers
 
-- **No yearly history.** The archive starts on $first. "Per year" means 2026 to date, about
+- **No yearly history.** The archive starts on ${first}. "Per year" means 2026 to date, about
   four months. Each calendar month is reported, plus the whole window.
 - **Exchange-cleared volume is not total liquidity.** Much hedging is bilateral (OTC) and shows
   in neither exchange. A low number can mean bilateral trading, not an illiquid market.
@@ -41,7 +46,7 @@ are their EPAD contracts. `–`: not listed.
 - **Italy is one futures market.** EEX `IT` serves all seven Italian zones; it appears once.
 - **Venues are never added.** SE3 and the Nordic system also trade on Euronext. Those volumes
   are in lots, not MWh, and are kept apart from EEX.
-- **The collector's run log starts $run_log.** Earlier trade dates were backfilled in one run,
+- **The collector's run log starts ${run_log}.** Earlier trade dates were backfilled in one run,
   so a partial collection before then could not be detected. Euronext snapshots not yet loaded
   into the archive have no run log; their coverage is judged from the readings alone.
 
@@ -49,12 +54,12 @@ are their EPAD contracts. `–`: not listed.
 
 Screen market to futures area:
 
-$mapping
+${mapping}
 
-- Markets read from Euronext only (lots table only): $euronext.
-- Markets with no futures in any source: $no_futures.
-- Trade dates missing for a market: $gaps.
-- Collector runs that did not end `ok` and were not re-collected: $problems.
+- Markets read from Euronext only (lots table only): ${euronext}.
+- Markets with no futures in any source: ${no_futures}.
+- Trade dates missing for a market: ${gaps}.
+- Collector runs that did not end `ok` and were not re-collected: ${problems}.
 
 ## How this was built
 
@@ -67,7 +72,7 @@ python -m metrics.futures_liquidity --archive ~/data/ipoy/power_futures.sqlite \
 ```
 
 The archive is the collector's official database (`eex-db` release, refreshed daily). Euronext
-readings come from the archive (loaded up to $eu_loaded) and from the raw two-hourly snapshots
+readings come from the archive (loaded up to ${eu_loaded}) and from the raw two-hourly snapshots
 the collector commits after that. Both stay outside this repository: EEX terms allow private
 use, not republication of the raw rows, so only these derived tables are committed. Files are
 named by the archive's last EEX trade date; Euronext readings after it are left out so every
@@ -106,10 +111,10 @@ Decisions taken for this delivery, open to revision by Methodology:
 
 1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
    contract, or the Euronext system contract plus the SE3 EPAD. All are shown; none is chosen.
-   The venue matters: the Euronext SE3 EPAD traded on $se3_eu_share of trade dates
-   (Month / Quarter / Year, from $eu_first), the EEX SE3 zonal contract on $se3_eex_share
-   (from $first). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
-2. **Is a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
+   The venue matters: the Euronext SE3 EPAD traded on ${se3_eu_share} of trade dates
+   (Month / Quarter / Year, from ${eu_first}), the EEX SE3 zonal contract on ${se3_eex_share}
+   (from ${first}). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
+2. **Is a window of a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*
 3. **Is the test scored in the Tier 1 screen?** *(already open in the brief)*
@@ -149,6 +154,8 @@ Decisions taken for this delivery, open to revision by Methodology:
 | `contracts_listed` | Delivery periods the area listed during the period |
 | `rows`, `volume_null_rows`, `volume_zero_rows` | Contract-day rows; those with no volume reported; those reported as zero |
 | `avg_open_interest_mwh`, `last_open_interest_mwh`, `oi_null_rows` | Open positions: daily total averaged over the period, the total on its last trade date, rows without a value |
+
+In the Euronext table the same columns end in `_lots` instead of `_mwh`.
 
 The coverage table has one row per screen market (and the Nordic reference): the futures area it
 reads, the source, first and last trade date, missing dates, dates where the area listed fewer

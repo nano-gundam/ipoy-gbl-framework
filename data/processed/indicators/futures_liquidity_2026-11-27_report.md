@@ -1,9 +1,14 @@
-# Futures liquidity for Gate 4 (PW04-CD-01, part B)
+# Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built 2026-12-01 00:20 UTC from `power_futures.sqlite` · futures-liquidity-0.2 · EEX trade dates 2026-08-06 to 2026-11-27 (82 days)
+Built on 2026-12-01 21:21 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
+EEX trade dates: 2026-08-06 to 2026-11-27, 82 days.
 
-Files: `futures_liquidity_2026-11-27.csv` (EEX Base), `futures_liquidity_peak_2026-11-27.csv` (EEX Peak, PeakMo-Su), `futures_liquidity_euronext_lots_2026-11-27.csv` (Euronext,
-in lots), `futures_liquidity_coverage_2026-11-27.csv` (coverage and the screen-market to futures-area map).
+Files:
+
+- `futures_liquidity_2026-11-27.csv`: EEX Base, in MWh, with the ratios to SE3
+- `futures_liquidity_peak_2026-11-27.csv`: EEX Peak and PeakMo-Su, in MWh
+- `futures_liquidity_euronext_lots_2026-11-27.csv`: Euronext, in lots
+- `futures_liquidity_coverage_2026-11-27.csv`: coverage and the screen-market to futures-area map
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -36,9 +41,9 @@ Trade dates 2026-09-18 to 2026-11-27 (46 with a final reading). LT trades only h
 | SE3 | – / – / 61% / 54% / 76% | – / – / 16 / 12 / 12 | – / – / 4,621 / 645 / 2,598 |
 | LT | – / – / 22% / 13% / 0% | – / – / 0.3 / 0.2 / 0 | – / – / 16 / 6.5 / 6.9 |
 
-Lots are not MWh and are not compared with the EEX table or with each other's lot sizes until
-the conversion is set (question 6). Nordic system rows are the system contract; SE3 and LT rows
-are their EPAD contracts. `–`: not listed.
+Lots are not MWh, so this table is not compared with the EEX table until the conversion is set
+(question 6). The Nordic row is the system contract; the SE3 and LT rows are their EPAD
+contracts. `–`: not listed.
 
 ## Read this before using the numbers
 
@@ -130,7 +135,7 @@ Decisions taken for this delivery, open to revision by Methodology:
    The venue matters: the Euronext SE3 EPAD traded on 61% / 54% / 76% of trade dates
    (Month / Quarter / Year, from 2026-09-18), the EEX SE3 zonal contract on 17% / 9% / 4%
    (from 2026-08-06). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
-2. **Is a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
+2. **Is a window of a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*
 3. **Is the test scored in the Tier 1 screen?** *(already open in the brief)*
@@ -170,6 +175,8 @@ Decisions taken for this delivery, open to revision by Methodology:
 | `contracts_listed` | Delivery periods the area listed during the period |
 | `rows`, `volume_null_rows`, `volume_zero_rows` | Contract-day rows; those with no volume reported; those reported as zero |
 | `avg_open_interest_mwh`, `last_open_interest_mwh`, `oi_null_rows` | Open positions: daily total averaged over the period, the total on its last trade date, rows without a value |
+
+In the Euronext table the same columns end in `_lots` instead of `_mwh`.
 
 The coverage table has one row per screen market (and the Nordic reference): the futures area it
 reads, the source, first and last trade date, missing dates, dates where the area listed fewer

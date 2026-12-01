@@ -17,6 +17,7 @@ from metrics.futures_liquidity import (
     LOTS_COLUMNS,
     PEAK_COLUMNS,
     build,
+    main,
 )
 
 SEP = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
@@ -227,6 +228,13 @@ def test_lt_coverage_reads_euronext_against_the_eex_calendar(tmp_path):
     lt = build(make_archive(tmp_path, rows))["coverage"].set_index("zone").loc["LT"]
     assert lt.source == "EURONEXT" and lt.has_futures_in_source
     assert lt.missing_date_list == f"{SEP[1]};{SEP[2]}"
+
+
+def test_report_fills_every_placeholder(tmp_path):
+    rows = base_rows() + [eu_row(d, "SE3", 1.0) for d in SEP]
+    main(["--archive", str(make_archive(tmp_path, rows)), "--out-dir", str(tmp_path / "out")])
+    report = next((tmp_path / "out").glob("*_report.md")).read_text(encoding="utf-8")
+    assert "$" not in report
 
 
 @pytest.mark.skipif(not os.environ.get("FUTURES_LIQUIDITY_ARCHIVE"),
