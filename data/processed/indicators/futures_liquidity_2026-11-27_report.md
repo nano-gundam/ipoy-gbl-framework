@@ -1,6 +1,6 @@
 # Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built on 2026-12-01 21:48 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
+Built on 2026-12-01 23:41 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
 EEX trade dates: 2026-08-06 to 2026-11-27, 82 days.
 
 Files:
@@ -9,6 +9,7 @@ Files:
 - `futures_liquidity_peak_2026-11-27.csv`: EEX Peak and PeakMo-Su, in MWh
 - `futures_liquidity_euronext_lots_2026-11-27.csv`: Euronext, in lots
 - `futures_liquidity_coverage_2026-11-27.csv`: coverage and the screen-market to futures-area map
+- `futures_liquidity_verdicts_2026-11-27.csv`: Gate 4 liquidity scores and verdicts (PW04-MV-01 draft rule)
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -30,6 +31,32 @@ No futures price here is used for any forecast.
 
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
+
+## Gate 4 liquidity verdict (PW04-MV-01 draft rule §3)
+
+| futures_area | reference | ratio_month | ratio_quarter | ratio_year | score_month | score_quarter | score_year | gate4_liquidity_verdict |
+| ------------ | --------- | ----------- | ------------- | ---------- | ----------- | ------------- | ---------- | ----------------------- |
+| SE3          | SE3       | 1.0         | 1.0           | 1.0        | 2           | 2             | 2          | PASS                    |
+| NL           | SE3       | 445.179     | 403.024       | 57.037     | 2           | 2             | 2          | PASS                    |
+| DE           | SE3       | 32531.643   | 17969.8       | 1608.635   | 2           | 2             | 2          | PASS                    |
+| ES           | SE3       | 1096.132    | 775.959       | 117.568    | 2           | 2             | 2          | PASS                    |
+| PL           | SE3       | 3.501       | 2.572         | 0.016      | 2           | 2             | 0          | CONDITIONAL             |
+| LT           | SE3       |             |               |            | ND          | ND            | ND         | CONDITIONAL             |
+| IT           | SE3       | 3129.693    | 1717.175      | 151.587    | 2           | 2             | 2          | PASS                    |
+| SE3          | NORDIC    | 0.008       | 0.01          | 0.128      | 0           | 0             | 0          | FAIL                    |
+| NL           | NORDIC    | 3.614       | 4.146         | 7.322      | 2           | 2             | 2          | PASS                    |
+| DE           | NORDIC    | 264.06      | 184.84        | 206.493    | 2           | 2             | 2          | PASS                    |
+| ES           | NORDIC    | 8.897       | 7.982         | 15.092     | 2           | 2             | 2          | PASS                    |
+| PL           | NORDIC    | 0.028       | 0.026         | 0.002      | 0           | 0             | 0          | FAIL                    |
+| LT           | NORDIC    |             |               |            | ND          | ND            | ND         | CONDITIONAL             |
+| IT           | NORDIC    | 25.404      | 17.663        | 19.458     | 2           | 2             | 2          | PASS                    |
+
+Each product's whole-window ratio to SE3 scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below). **FAIL** if Year
+and Quarter both score 0, **PASS** if all three score 2, otherwise **CONDITIONAL**. A product the
+area does not list on EEX counts as 0; an area with no EEX futures is ND, never FAIL. The rule is
+applied once against each SE3 reference until the reference is chosen (question 1). The draft rule
+reads a two-month window; this table reads the whole archive window (question 2). LT is ND until
+Euronext lots are converted to MWh (question 5).
 
 ## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
 
