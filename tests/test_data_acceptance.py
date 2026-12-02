@@ -58,7 +58,16 @@ META_COLUMNS = {  # not data values, so exempt from unit / plausibility rules
     "mtu_minutes", "source", "retrieved_at_utc", "schema_version",
     "fx_rate_eur", "currency_original",
 }
-STEPS_ALLOWED = (15.0, 60.0)  # minutes
+STEPS_ALLOWED = (15.0, 30.0, 60.0)  # minutes; 30 = Ireland (SEM) load and generation on ENTSO-E
+
+# Raw ENTSO-E files keep the entsoe-py column names (``value``, ``Actual Load``, ``Solar``,
+# ``('Solar', 'Actual Aggregated')``). Before the checks run, such a file is passed through
+# the SAME adapter the harmonisation uses (harmonise.adapters.from_entsoe): it names the
+# columns with their unit (price_eur_mwh, load_mw, gen_solar_mw), joins the two spellings
+# of one technology, raises if they disagree, and leaves self-consumption out. So the
+# checks judge exactly what the model will receive, and the unit rule (PW01-CD-04 section 7)
+# applies to the adapted names. Set False to judge the raw names as they are.
+ADAPT_RAW_ENTSOE = True
 MISSING_FAIL = 0.02  # fail above 2 % missing
 MISSING_WARN = 0.005  # warn above 0.5 % missing
 MAX_REPEAT_HOURS = 24.0  # the same value for MORE than this many hours = suspected fill
@@ -338,7 +347,8 @@ def check_timestamps(df: pd.DataFrame, ctx: Ctx) -> CheckResult:
         vals, counts = np.unique(d, return_counts=True)
         step = float(vals[np.argmax(counts)])
         if step not in STEPS_ALLOWED:
-            r.errors.append(f"the usual step is {step:g} minutes; it must be 15 or 60")
+            r.errors.append(f"the usual step is {step:g} minutes; it must be one of "
+                            + ", ".join(f"{s:g}" for s in STEPS_ALLOWED))
         else:
             bad = np.flatnonzero((d < step) | (d % step != 0))
             if bad.size:
@@ -415,22 +425,29 @@ def check_clock_changes(df: pd.DataFrame, ctx: Ctx) -> CheckResult:
     except Blocked as e:
         r.skipped = f"blocked by the timestamps check: {e}"
         return r
-    local_days = prep.body.index.tz_convert(LOCAL_TZ).date
+    # Only the two clock-change days are judged. A short day elsewhere is an ordinary gap and
+    # belongs to the completeness check (judging it here made every gappy day a clock error).
+    # A hole ON the clock-change day stays an error: that is where a local-time timestamp
+    # stored as UTC, or a dropped / doubled DST hour, shows up.
+    idx = prep.body.index
+    local_days = idx.tz_convert(LOCAL_TZ).date
     hours = pd.Series(prep.slot_min / 60.0, index=local_days).groupby(level=0).sum()
-    inner = hours.iloc[1:-1]  # first and last local day are cut by the UTC year boundary
     spring, autumn = eu_clock_change_dates(ctx.year)
     for day, want, month in ((spring, 23, "March"), (autumn, 25, "October")):
         if not (hours.index[0] < day < hours.index[-1]):
             continue  # file does not reach this clock change (partial year)
-        found = inner[np.isclose(inner, want)]
-        actual = hours.get(day, 0.0)  # a clock-change day with no rows at all has 0 hours
-        if len(found) != 1:
-            r.errors.append(
-                f"expected exactly one {want}-hour day in {month}, found {len(found)}"
-                + (f" ({_examples(found.index)})" if len(found) else "")
-                + f"; the clock-change day {day} has {actual:g} hours of data")
-        elif found.index[0] != day:
-            r.errors.append(f"the {want}-hour day is {found.index[0]}, but the clock change is on {day}")
+        actual = float(hours.get(day, 0.0))  # a clock-change day with no rows at all has 0 hours
+        if np.isclose(actual, want):
+            continue
+        d0 = pd.Timestamp(day).tz_localize(LOCAL_TZ).tz_convert("UTC")
+        d1 = pd.Timestamp(day + timedelta(days=1)).tz_localize(LOCAL_TZ).tz_convert("UTC")
+        near = (idx >= d0 - pd.Timedelta(days=1)) & (idx < d1 + pd.Timedelta(days=1))
+        step = float(np.median(prep.slot_min[near])) if near.any() else float(np.median(prep.slot_min))
+        grid = pd.date_range(d0, d1, freq=f"{step:g}min", inclusive="left")
+        missing = grid.difference(idx)
+        where = (f"; missing {_fmt_runs(grid, grid.isin(missing))}" if len(missing) else "")
+        r.errors.append(
+            f"the {month} clock-change day {day} ({LOCAL_TZ}) has {actual:g} hours of data, expected {want}{where}")
     return r
 
 
@@ -599,8 +616,10 @@ def check_units(df: pd.DataFrame, ctx: Ctx) -> CheckResult:
             if c.startswith(("load_", "demand_")) and p < LOAD_P99_MIN_MW:
                 r.errors.append(f"{c}: 99th percentile of |value| is {p:g}, too small for a zone load in MW; stored in GW?")
     power = [p99[c] for c in cols if c.endswith("_mw") and not c.startswith("price") and not np.isnan(p99[c])]
+    # Only a warning: real zones can be this small (SE1 solar ~10 MW, LV wind ~50 MW, IT-NORD
+    # wind ~40 MW in the 2019-2025 download), so size alone cannot prove GW here. Load keeps its hard rule.
     if ctx.kind in ("generation", "capacity") and power and max(power) < BIGGEST_COLUMN_P99_MIN_MW:
-        r.errors.append(f"every power column is below {BIGGEST_COLUMN_P99_MIN_MW:g} MW at the 99th percentile "
+        r.warnings.append(f"every power column is below {BIGGEST_COLUMN_P99_MIN_MW:g} MW at the 99th percentile "
                         f"(largest {max(power):g}); stored in GW?")
     return r
 
@@ -617,6 +636,44 @@ CHECKS = {
 
 def run_all(df: pd.DataFrame, ctx: Ctx) -> list[CheckResult]:
     return [fn(df, ctx) for fn in CHECKS.values()]
+
+
+class RawFileUnreadable(Exception):
+    """The adapter cannot read the raw file (unknown columns, or two spellings that disagree)."""
+
+
+def adapt_raw(df: pd.DataFrame, series: str) -> pd.DataFrame:
+    """Raw entsoe-py frame -> the adapter's standard, unit-named columns (see ADAPT_RAW_ENTSOE).
+
+    Files that already carry unit names, that hold their timestamps in a column, or whose
+    SERIES folder the adapter does not know are returned unchanged.
+    """
+    if not ADAPT_RAW_ENTSOE or not isinstance(df.index, pd.DatetimeIndex):
+        return df
+    if any(c in df.columns for c in TIMESTAMP_COLUMNS):
+        return df
+    cols = value_columns(df, None)
+    if cols and all(UNIT_SUFFIX.search(str(c)) for c in cols):
+        return df  # already standard
+    from harmonise.adapters import AdapterError, from_entsoe  # same repo; pytest puts it on the path
+    from harmonise.specs import SERIES_SPECS
+    if series not in SERIES_SPECS:
+        return df
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out = from_entsoe(df, series)
+    except AdapterError as e:
+        raise RawFileUnreadable(str(e)) from e
+    for w in caught:  # e.g. non-zero self-consumption left out: pass it on as a soft finding
+        warnings.warn(str(w.message), DataQualityWarning, stacklevel=2)
+    return out
+
+
+def load_file(path: str | Path) -> pd.DataFrame:
+    """Read one file the way the tests judge it (raw ENTSO-E files go through the adapter)."""
+    p = Path(path)
+    return adapt_raw(pd.read_parquet(p), p.parent.parent.name)
 
 
 # =========================================================================== #
@@ -638,11 +695,15 @@ def _files():
 
 @lru_cache(maxsize=8)
 def _load(path: Path) -> pd.DataFrame:
-    return pd.read_parquet(path)
+    return load_file(path)
 
 
 def _run(check, path: Path):
-    result = check(_load(path), Ctx.from_path(path))
+    try:
+        df = _load(path)
+    except RawFileUnreadable as e:
+        pytest.fail(f"the harmonise adapter cannot read this raw file: {e}")
+    result = check(df, Ctx.from_path(path))
     for w in result.warnings:
         warnings.warn(f"{path.parent.parent.name}/{path.parent.name}/{path.stem}: {w}", DataQualityWarning, stacklevel=2)
     if result.skipped:
@@ -664,7 +725,7 @@ def test_completeness(path):
 
 @pytest.mark.parametrize("path", _files())
 def test_clock_changes(path):
-    """In local time: exactly one 23-hour day (March) and one 25-hour day (October)."""
+    """In local time the March clock-change day has 23 hours and the October one 25 (no hole there)."""
     _run(check_clock_changes, path)
 
 
@@ -1018,6 +1079,90 @@ def test_selfcheck_a_mixed_step_file_is_judged_on_both_steps(tmp_path):
     path = write(tmp_path, _mixed_steps_2024(None), GEN, 2024)
     assert not run(check_completeness, path).errors
     assert not run(check_clock_changes, path).errors
+
+
+# --------------------------------------------------------------------------- #
+# Added after the first run on the real download (30 Nov 2026)
+# --------------------------------------------------------------------------- #
+def raw_entsoe(series, year=2024, step=60, seed=0):
+    """A clean file shaped like entsoe-py output: datetime index, no unit in the column names."""
+    std = make_frame({"day_ahead_prices": DA, "total_load": LOAD}.get(series, GEN), year, step, seed)
+    idx = pd.DatetimeIndex(std.pop("timestamp_utc"))
+    if series == "day_ahead_prices":
+        return pd.DataFrame({"value": std["price_eur_mwh"].to_numpy()}, index=idx)
+    if series == "total_load":
+        return pd.DataFrame({"Actual Load": std["load_mw"].to_numpy()}, index=idx)
+    return pd.DataFrame({"Solar": std["gen_solar_mw"].to_numpy()}, index=idx)
+
+
+def write_raw(root, df, series, year, zone="SE_3"):
+    path = root / series / zone / f"{year}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path)  # keep the datetime index, as entsoe-py files do
+    return path
+
+
+def run_raw(check, path):
+    return check(load_file(path), Ctx.from_path(path))
+
+
+@pytest.mark.parametrize("series", ["day_ahead_prices", "total_load", "solar_generation", "wind_generation"])
+def test_selfcheck_clean_raw_entsoe_file_passes_every_check(series, tmp_path):
+    """Raw names (value, Actual Load, Solar) go through the harmonise adapter and then pass, units included."""
+    path = write_raw(tmp_path, raw_entsoe(series), series, 2024)
+    for res in run_all(load_file(path), Ctx.from_path(path)):
+        assert not res.errors, f"{res.check}: {res.errors}"
+
+
+def test_selfcheck_price_limits_are_applied_to_raw_value_columns(tmp_path):
+    """Before the adapter, a raw 'value' column was never compared with the price limits."""
+    df = raw_entsoe("day_ahead_prices", 2021)
+    df.iloc[1000, 0] = 3500.0
+    assert run_raw(check_plausible_values, write_raw(tmp_path, df, "day_ahead_prices", 2021)).errors
+
+
+def test_selfcheck_raw_price_in_eur_kwh_is_caught(tmp_path):
+    df = raw_entsoe("day_ahead_prices") * 0.001
+    assert run_raw(check_units, write_raw(tmp_path, df, "day_ahead_prices", 2024)).errors
+
+
+def test_selfcheck_two_spellings_of_one_column_are_joined(tmp_path):
+    """ENTSO-E files spell one technology two ways in different months; together they are complete."""
+    df = raw_entsoe("solar_generation")
+    half = df.index < pd.Timestamp("2024-07-01", tz="UTC")
+    df["('Solar', 'Actual Aggregated')"] = df["Solar"].where(~half)
+    df["Solar"] = df["Solar"].where(half)
+    df["('Solar', 'Actual Consumption')"] = np.where(half, np.nan, 0.0)  # self-consumption: mostly empty
+    path = write_raw(tmp_path, df, "solar_generation", 2024)
+    assert not run_raw(check_completeness, path).errors
+    assert not run_raw(check_units, path).errors
+
+
+def test_selfcheck_two_spellings_that_disagree_make_the_file_unreadable(tmp_path):
+    df = raw_entsoe("solar_generation")
+    df["('Solar', 'Actual Aggregated')"] = df["Solar"] + 10.0
+    with pytest.raises(RawFileUnreadable):
+        load_file(write_raw(tmp_path, df, "solar_generation", 2024))
+
+
+def test_selfcheck_30_minute_file_passes(tmp_path):
+    """Ireland (SEM) publishes load and generation every 30 minutes."""
+    path = write_raw(tmp_path, raw_entsoe("total_load", step=30), "total_load", 2024, zone="IE_SEM")
+    for check in (check_timestamps, check_completeness, check_clock_changes):
+        assert not run_raw(check, path).errors
+
+
+def test_selfcheck_a_gap_on_an_ordinary_day_is_not_a_clock_error(tmp_path):
+    """A missing hour on 12 May makes a 23-hour day; that is a gap for completeness, not a clock-change error."""
+    df = raw_entsoe("total_load")
+    df = df.drop(pd.Timestamp("2024-05-12 10:00", tz="UTC"))
+    assert not run_raw(check_clock_changes, write_raw(tmp_path, df, "total_load", 2024)).errors
+
+
+def test_selfcheck_a_gap_on_the_clock_change_day_is_named(tmp_path):
+    df = raw_entsoe("total_load").drop(pd.Timestamp("2024-03-31 05:00", tz="UTC"))
+    err = run_raw(check_clock_changes, write_raw(tmp_path, df, "total_load", 2024)).errors
+    assert len(err) == 1 and "2024-03-31" in err[0] and "22 hours" in err[0] and "05:00" in err[0]
 
 
 # --------------------------------------------------------------------------- #

@@ -127,7 +127,11 @@ def run_data_tests(zones: list[str]) -> pd.DataFrame:
                                  "message": "zone did not exist yet (created 1 Jan 2021)" if expected
                                  else "no raw file downloaded"})
                     continue
-                df = pd.read_parquet(path)
+                try:  # raw ENTSO-E names go through the harmonise adapter, as in pytest
+                    df = acc.load_file(path)
+                except acc.RawFileUnreadable as exc:
+                    rows.append({**base, "check": "file", "level": "error", "message": f"adapter cannot read: {exc}"})
+                    continue
                 ctx = acc.Ctx.from_path(path)
                 results = []
                 for name, check in acc.CHECKS.items():
