@@ -1,0 +1,272 @@
+"""Gate 2 month by month against SE3 (PW04-MV-01 rules, reference implementation).
+
+    python -m metrics.gate2_monthly                 # 13 screen zones, all complete months
+    python -m metrics.gate2_monthly --zones SE3 ES
+
+Step 1 builds one row per zone x calendar month (CET/CEST) from the screen dataset
+(``data/processed/entsoe/hourly`` and ``native_prices``), reusing ``metrics.gate2`` for the
+capture and spread formulas. Step 2 compares every zone with SE3 on the same month and
+scores it twice (recent, historical), with and without 2022.
+Rules: ``docs/methods/gate2-gate4-rules-pw04-draft.md``.
+
+Writes, in ``data/processed/indicators/``:
+  gate2_monthly_<last month>.csv          zone x month indicators
+  gate2_monthly_vs_se3_<last month>.csv   zone x window x crisis switch: shares, margins, scores
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from harmonise.clock import MARKET_TZ
+from metrics.gate2 import (
+    SCREEN_DIR,
+    SCREEN_ZONES,
+    capture,
+    daily_spreads,
+    min_valid_hours,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT_DIR = ROOT / "data" / "processed" / "indicators"
+
+BENCHMARK = "SE3"
+LOW_BASELOAD_EUR_MWH = 5.0      # month's capture rate unstable below this (dictionary v0 s.4)
+MIN_SPREAD_DAY_SHARE = 0.90     # share of valid days a month needs for its spread [choice]
+RECENT_MONTHS = 12              # recent window: the latest 12 complete months [choice]
+MIN_RECENT_MONTHS = 9           # of the 12 [choice]
+MIN_HIST_MONTHS = 48            # of the historical window [choice]
+CRISIS_YEAR = 2022
+
+# Monthly scoring thresholds [choice, set on the 2019-2025 numbers]
+TOL_CR_PTS = 2.0                # a month is "at least as good as SE3" if margin >= -2 points
+PASS_SHARE = 0.60               # share of months at least as good: pass
+COND_SHARE = 0.40               # conditional between 40 % and 60 %; fail below
+TOL_SPREAD = 0.0                # spread: at least as good means >= SE3 that month
+TREND_FLAG_PTS_PER_YEAR = -2.0  # historical trend worse than this is flagged
+
+INDICATORS = {
+    # name: (column, margin function, tolerance, mandatory)
+    "capture_rate": ("capture_rate_wind_onshore", "points", TOL_CR_PTS, True),
+    "spread_4h": ("spread_4h_eur_mwh", "ratio", TOL_SPREAD, False),
+}
+
+
+# --------------------------------------------------------------------------- #
+# Step 1: zone x month table
+# --------------------------------------------------------------------------- #
+def month_key(index: pd.DatetimeIndex) -> pd.PeriodIndex:
+    """Calendar month of each UTC timestamp, in market time."""
+    return index.tz_convert(MARKET_TZ).tz_localize(None).to_period("M")
+
+
+def zone_months(hourly: pd.DataFrame, native: pd.DataFrame, zone: str) -> pd.DataFrame:
+    """One row per complete calendar month for one zone.
+
+    A month is **complete** when its last local day is in the data. Its price is
+    **valid** when at least 98 % of its expected hours have a price (same rule as the
+    year, applied to the month). The capture rate also needs 98 % of hours with both price
+    and wind; otherwise it is empty and ``flag_low_coverage_wind`` is set.
+    """
+    hm = month_key(hourly.index)
+    nm = month_key(native.index)
+    spreads = daily_spreads(native["price_eur_mwh"], native["mtu_minutes"])
+    spreads.index = pd.PeriodIndex(pd.to_datetime(spreads.index), freq="M") if len(spreads) else spreads.index
+    rows = []
+    for m, h in hourly.groupby(hm):
+        expected = len(h)                       # the hourly index holds every local hour
+        p = h["price_eur_mwh"]
+        need = min_valid_hours(expected)
+        price_ok = int(p.notna().sum()) >= need
+        cap = capture(p, h["gen_wind_onshore_mw"])
+        wind_ok = price_ok and cap["n_hours"] >= need
+        low_base = wind_ok and abs(cap["baseload"]) < LOW_BASELOAD_EUR_MWH
+        n = native[nm == m]
+        neg = n["price_eur_mwh"].dropna()
+        dt_h = n.loc[neg.index, "mtu_minutes"] / 60
+        sp = spreads[spreads.index == m]["spread_4h"] if len(spreads) else pd.Series(dtype=float)
+        days_in_month = m.days_in_month
+        rows.append({
+            "zone": zone, "month": str(m), "year": m.year,
+            "expected_hours": expected,
+            "coverage_price_pct": p.notna().sum() / expected * 100,
+            "price_mean_eur_mwh": float(p.mean()) if price_ok else np.nan,
+            "capture_rate_wind_onshore": cap["capture_rate"] if wind_ok and not low_base else np.nan,
+            "capture_rate_nonneg_wind_onshore": (cap["capture_rate_nonneg"]
+                                                 if wind_ok and not low_base else np.nan),
+            "energy_wind_onshore_gwh": cap["energy_mwh"] / 1000 if wind_ok else np.nan,
+            "neg_time_share_pct": (float(dt_h[neg < 0].sum() / dt_h.sum() * 100)
+                                   if price_ok and dt_h.sum() else np.nan),
+            "spread_4h_eur_mwh": (float(sp.mean()) if len(sp) >= MIN_SPREAD_DAY_SHARE * days_in_month
+                                  else np.nan),
+            "n_spread_days": len(sp),
+            "flag_low_coverage_wind": not wind_ok,
+            "flag_low_baseload": bool(low_base),
+        })
+    return pd.DataFrame(rows)
+
+
+def load_zone(zone: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    hourly = pd.read_parquet(SCREEN_DIR / "hourly" / f"{zone}.parquet")
+    native = pd.read_parquet(SCREEN_DIR / "native_prices" / f"{zone}.parquet")
+    # drop the partial first local day (data start at 2018-12-31 23:00 UTC = 2019-01-01 00:00 CET)
+    keep = lambda df: df[df.index.tz_convert(MARKET_TZ).year >= 2019]
+    return keep(hourly), keep(native)
+
+
+def complete_months(table: pd.DataFrame, last_complete: str) -> pd.DataFrame:
+    return table[table["month"] <= last_complete]
+
+
+# --------------------------------------------------------------------------- #
+# Step 2: comparison with SE3, month by month
+# --------------------------------------------------------------------------- #
+def margins(monthly: pd.DataFrame, column: str, kind: str) -> pd.DataFrame:
+    """Margin of every zone against SE3 on the same month.
+
+    points: (x_z / x_SE3 - 1) x 100, i.e. % better or worse than SE3 that month.
+    ratio:  same formula, used for the spread (EUR/MWh), so both read as % of SE3.
+    A month without a value for the zone or for SE3 has no margin.
+    """
+    wide = monthly.pivot(index="month", columns="zone", values=column)
+    bench = wide[BENCHMARK]
+    m = (wide.div(bench, axis=0) - 1) * 100
+    m[bench.abs() < 1e-9] = np.nan
+    out = m.stack(future_stack=True).rename("margin_pct").reset_index()
+    return out.dropna(subset=["margin_pct"])
+
+
+def window_months(all_months: list[str], window: str, crisis_off: bool) -> list[str]:
+    months = sorted(all_months)
+    if crisis_off:
+        months = [m for m in months if not m.startswith(str(CRISIS_YEAR))]
+    if window == "recent":
+        return months[-RECENT_MONTHS:]
+    return months
+
+
+def trend_pts_per_year(marg: pd.DataFrame) -> float:
+    """OLS slope of the monthly margin on time, in points per year."""
+    if len(marg) < 24:
+        return np.nan
+    t = pd.PeriodIndex(marg["month"], freq="M")
+    x = (t.year + (t.month - 0.5) / 12).to_numpy(dtype=float)
+    y = marg["margin_pct"].to_numpy(dtype=float)
+    return float(np.polyfit(x, y, 1)[0])
+
+
+def summarise(marg: pd.DataFrame, tol: float, min_months: int) -> dict:
+    """Share of months better, share at least as good, mean margins, score 2/1/0/ND."""
+    n = len(marg)
+    v = marg["margin_pct"]
+    better, worse = v[v > 0], v[v < 0]
+    at_least = (v >= -tol).mean() if n else np.nan
+    if n < min_months:
+        score = "ND"
+    elif at_least >= PASS_SHARE:
+        score = "2"
+    elif at_least >= COND_SHARE:
+        score = "1"
+    else:
+        score = "0"
+    return {
+        "n_months": n,
+        "share_better": float((v > 0).mean()) if n else np.nan,
+        "share_at_least_as_good": float(at_least) if n else np.nan,
+        "mean_margin_when_better_pct": float(better.mean()) if len(better) else np.nan,
+        "mean_margin_when_worse_pct": float(worse.mean()) if len(worse) else np.nan,
+        "mean_margin_pct": float(v.mean()) if n else np.nan,
+        "score": score,
+    }
+
+
+def own_trend(monthly: pd.DataFrame, crisis_off: bool) -> pd.Series:
+    """Each zone's own monthly capture-rate trend (x100, points per year), not vs SE3.
+
+    The SE3 comparison cannot see a zone falling if SE3 falls faster, so the zone's own
+    trend is reported beside it and flagged when below TREND_FLAG_PTS_PER_YEAR.
+    """
+    df = monthly.dropna(subset=["capture_rate_wind_onshore"])
+    if crisis_off:
+        df = df[df["year"] != CRISIS_YEAR]
+    out = {}
+    for zone, g in df.groupby("zone"):
+        out[zone] = trend_pts_per_year(pd.DataFrame({
+            "month": g["month"], "margin_pct": g["capture_rate_wind_onshore"] * 100}))
+    return pd.Series(out, name="own_trend_pts_per_year")
+
+
+def compare(monthly: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    all_months = sorted(monthly["month"].unique())
+    for name, (col, kind, tol, mandatory) in INDICATORS.items():
+        marg = margins(monthly, col, kind)
+        for crisis_off in (False, True):
+            for window in ("recent", "historical"):
+                months = window_months(all_months, window, crisis_off)
+                min_n = MIN_RECENT_MONTHS if window == "recent" else MIN_HIST_MONTHS
+                for zone, g in marg[marg["month"].isin(months)].groupby("zone"):
+                    s = summarise(g, tol, min_n)
+                    rows.append({
+                        "zone": zone, "indicator": name, "mandatory": mandatory,
+                        "window": window, "crisis_2022": "excluded" if crisis_off else "included",
+                        "first_month": months[0], "last_month": months[-1], **s,
+                        "trend_pts_per_year": trend_pts_per_year(g) if window == "historical" else np.nan,
+                    })
+    out = pd.DataFrame(rows)
+    own = {c: own_trend(monthly, c == "excluded") for c in ("included", "excluded")}
+    out["own_trend_pts_per_year"] = [
+        own[r.crisis_2022].get(r.zone, np.nan)
+        if (r.indicator == "capture_rate" and r.window == "historical") else np.nan
+        for r in out.itertuples()]
+    out["flag_falling_trend"] = out["own_trend_pts_per_year"] < TREND_FLAG_PTS_PER_YEAR
+    return out
+
+
+def gate2_verdict(scores: dict[str, str]) -> str:
+    """Gate 2 verdict for one zone, one crisis setting.
+
+    Gate 2 has no deal breaker (Flower's three sit in Gates 3, 4 and 5), so it never fails
+    on its own: FAIL is not used. CONDITIONAL if any mandatory score (recent or
+    historical) is 1, 0 or ND, or the spread scores 0. PASS otherwise.
+    """
+    mand = [v for k, v in scores.items() if k.startswith("capture_rate")]
+    other = [v for k, v in scores.items() if not k.startswith("capture_rate")]
+    if any(v != "2" for v in mand) or "0" in other:
+        return "CONDITIONAL"
+    return "PASS"
+
+
+def verdicts(comp: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for (zone, crisis), g in comp.groupby(["zone", "crisis_2022"]):
+        sc = {f"{r.indicator}_{r.window}": r.score for r in g.itertuples()}
+        rows.append({"zone": zone, "crisis_2022": crisis, **sc, "gate2_verdict": gate2_verdict(sc)})
+    return pd.DataFrame(rows)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--zones", nargs="+", default=SCREEN_ZONES)
+    args = ap.parse_args(argv)
+    tables = []
+    for z in args.zones:
+        h, n = load_zone(z)
+        tables.append(zone_months(h, n, z))
+    monthly = pd.concat(tables, ignore_index=True)
+    last = monthly.groupby("zone")["month"].max().min()       # latest month every zone has
+    monthly = complete_months(monthly, last)
+    monthly.to_csv(OUT_DIR / f"gate2_monthly_{last}.csv", index=False)
+    comp = compare(monthly)
+    comp.to_csv(OUT_DIR / f"gate2_monthly_vs_se3_{last}.csv", index=False)
+    ver = verdicts(comp)
+    ver.to_csv(OUT_DIR / f"gate2_monthly_verdicts_{last}.csv", index=False)
+    with pd.option_context("display.width", 250, "display.max_columns", 30):
+        print(ver.to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

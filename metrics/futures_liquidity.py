@@ -52,6 +52,7 @@ COLUMNS = [
     "avg_open_interest_mwh", "last_open_interest_mwh", "oi_null_rows",
 ]
 PEAK_COLUMNS = [c for c in COLUMNS if not c.startswith("ratio_")]
+PASS_RATIO, COND_RATIO = 1.0, 0.5  # PW04-MV-01 draft rule §3.2 [choice]
 LOTS_COLUMNS = [c.replace("_mwh", "_lots") for c in PEAK_COLUMNS]
 
 
@@ -192,6 +193,37 @@ def _finish(t: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     return t[columns].reset_index(drop=True)
 
 
+def score_ratio(r: float) -> str:
+    """Volume ratio to SE3 -> 2 / 1 / 0, ND when it could not be measured."""
+    if pd.isna(r):
+        return "ND"
+    return "2" if r >= PASS_RATIO else "1" if r >= COND_RATIO else "0"
+
+
+def market_verdict(scores: dict[str, str]) -> str:
+    """Deal breaker: FAIL if Year and Quarter both score 0; PASS if all score 2."""
+    if scores.get("Year") == "0" and scores.get("Quarter") == "0":
+        return "FAIL"
+    return "PASS" if all(scores.get(m) == "2" for m in MATURITIES) else "CONDITIONAL"
+
+
+def verdict_table(main: pd.DataFrame) -> pd.DataFrame:
+    """Gate 4 liquidity verdict per screen futures area, once against each SE3 reference.
+    A maturity the area does not list counts as 0; an area with no EEX rows is ND."""
+    w = main[(main["period"] == WINDOW) & (main["view"] == "all_listed") & (main["role"] == "screen")]
+    rows = []
+    for col, ref in SE3_REFERENCES.items():
+        for area in dict.fromkeys(FUTURES_AREA_OF.values()):
+            a = w[w["futures_area"] == area].set_index("maturity_type")[col]
+            ratios = {m: a.get(m, 0.0 if len(a) else float("nan")) for m in MATURITIES}
+            scores = {m: score_ratio(r) for m, r in ratios.items()}
+            rows.append({"futures_area": area, "reference": ref,
+                         **{f"ratio_{m.lower()}": ratios[m] for m in MATURITIES},
+                         **{f"score_{m.lower()}": scores[m] for m in MATURITIES},
+                         "gate4_liquidity_verdict": market_verdict(scores)})
+    return pd.DataFrame(rows)
+
+
 def contract_dips(obs: pd.DataFrame) -> pd.Series:
     """Per area and source: trade dates listing fewer contracts than both neighbouring dates."""
     by = ["futures_area", "source"]
@@ -258,6 +290,7 @@ def build(archive: Path, euronext_dir: Path | None = None) -> dict:
     coverage = coverage_table(pd.concat([eex, eu], ignore_index=True), runs,
                               sorted(eex["trade_date"].unique()))
     return {"main": main, "peak": peak, "lots": lots_table(eu), "coverage": coverage,
+            "verdicts": verdict_table(main),
             "data_date": data_date, "eu_loaded": eu_loaded}
 
 
@@ -313,7 +346,8 @@ def render_report(res: dict, names: dict[str, str], archive_name: str) -> str:
         first=w["period_first_date"].min(), last=w["period_last_date"].max(),
         n_days=int(w["trade_dates"].max()),
         main_file=names["main"], peak_file=names["peak"], lots_file=names["lots"],
-        coverage_file=names["coverage"],
+        coverage_file=names["coverage"], verdict_file=names["verdicts"],
+        verdicts=_md(res["verdicts"].round(3).fillna("")),
         headline=_md(headline(main, HEADLINE_ORDER, MATURITIES, main_cells)),
         lots_headline=_md(headline(lots, EURONEXT_AREAS, EURONEXT_MATURITIES, lots_cells)),
         eu_first=lw["period_first_date"].min(), eu_last=lw["period_last_date"].max(),
@@ -342,7 +376,8 @@ def main(argv: list[str] | None = None) -> int:
     names = {}
     for name, stem in (("main", f"futures_liquidity_{d}"), ("peak", f"futures_liquidity_peak_{d}"),
                        ("lots", f"futures_liquidity_euronext_lots_{d}"),
-                       ("coverage", f"futures_liquidity_coverage_{d}")):
+                       ("coverage", f"futures_liquidity_coverage_{d}"),
+                       ("verdicts", f"futures_liquidity_verdicts_{d}")):
         path = args.out_dir / f"{stem}.csv"
         res[name].to_csv(path, index=False)
         names[name] = path.name

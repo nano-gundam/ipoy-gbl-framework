@@ -9,6 +9,7 @@ Files:
 - `${peak_file}`: EEX Peak and PeakMo-Su, in MWh
 - `${lots_file}`: Euronext, in lots
 - `${coverage_file}`: coverage and the screen-market to futures-area map
+- `${verdict_file}`: Gate 4 liquidity scores and verdicts (PW04-MV-01 draft rule)
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
@@ -22,6 +23,17 @@ ${headline}
 
 *days traded*: share of trade dates with any volume. *avg MWh/day*: over every trade date.
 *÷ SE3 zonal*, *÷ Nordic*: the market's volume over SE3's on the same trade dates.
+
+## Gate 4 liquidity verdict (PW04-MV-01 draft rule §3)
+
+${verdicts}
+
+Each product's whole-window ratio to SE3 scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below). **FAIL** if Year
+and Quarter both score 0, **PASS** if all three score 2, otherwise **CONDITIONAL**. A product the
+area does not list on EEX counts as 0; an area with no EEX futures is ND, never FAIL. The rule is
+applied once against each SE3 reference until the reference is chosen (question 1). The draft rule
+reads a two-month window; this table reads the whole archive window (question 2). LT is ND until
+Euronext lots are converted to MWh (question 5).
 
 ## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
 
