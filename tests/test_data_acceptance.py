@@ -30,7 +30,6 @@ constants in section 1 if Coding & Data decides otherwise:
 """
 from __future__ import annotations
 
-import ast
 import os
 import re
 import warnings
@@ -99,7 +98,6 @@ NONNEG_PREFIXES = ("gen_", "generation_", "load_", "demand_", "consumption_")
 UNIT_SUFFIX = re.compile(r"_(?:[a-z]{3}_)?(?:mwh|mw|gwh|gw)$|_pct$|_h$")
 NON_EUR_PRICE = re.compile(r"_(?!eur_)[a-z]{3}_mwh$")
 EPOCH = pd.Timestamp("1970-01-01", tz="UTC")
-GENERATION, CONSUMPTION = "Actual Aggregated", "Actual Consumption"  # ENTSO-E generation column kinds
 
 
 # --------------------------------------------------------------------------- #
@@ -170,28 +168,6 @@ def value_columns(df: pd.DataFrame, ts_col: str | None) -> list[str]:
         if c != ts_col and c not in META_COLUMNS
         and is_numeric_dtype(df[c]) and not is_bool_dtype(df[c])
     ]
-
-
-def _generation_key(col) -> tuple[str, str]:
-    """ENTSO-E spelling -> (technology, kind): flat name, 2-level tuple, or that tuple saved as a string."""
-    if isinstance(col, tuple):
-        return col[0], col[1]
-    if isinstance(col, str) and col.startswith("("):
-        tech, kind = ast.literal_eval(col)
-        return tech, kind
-    return str(col), GENERATION
-
-
-def merged_series(body: pd.DataFrame, cols: list[str], ctx: Ctx) -> dict[str, pd.Series]:
-    """Generation files: one series per technology and kind, whatever spelling each month was saved in."""
-    if ctx.kind != "generation":
-        return {c: body[c] for c in cols}
-    out: dict[str, pd.Series] = {}
-    for c in cols:
-        tech, kind = _generation_key(c)
-        name = tech if kind == GENERATION else f"{tech} ({kind})"
-        out[name] = out[name].combine_first(body[c]) if name in out else body[c]
-    return out
 
 
 def _is_utc(ts: pd.Series) -> bool:
@@ -412,14 +388,10 @@ def check_completeness(df: pd.DataFrame, ctx: Ctx) -> CheckResult:
     start, end = year_window(prep.body, ctx)
     exp = expected_index(prep, start, end)
     grid = prep.body.reindex(exp)
-    for c, s in merged_series(grid, prep.value_cols, ctx).items():
-        miss = s.isna().to_numpy()
+    for c in prep.value_cols:
+        miss = grid[c].isna().to_numpy()
         share = float(miss.mean()) if len(exp) else 0.0
-        if share > MISSING_FAIL and c.endswith(f"({CONSUMPTION})"):
-            r.warnings.append(
-                f"{c}: {share:.2%} missing; self-consumption is not carried by every raw layout and is "
-                f"not used downstream, so this does not fail. Gaps: {_fmt_runs(exp, miss)}")
-        elif share > MISSING_FAIL:
+        if share > MISSING_FAIL:
             r.errors.append(
                 f"{c}: {share:.2%} missing ({int(miss.sum())} of {len(exp)} values; limit {MISSING_FAIL:.1%}). "
                 f"Gaps: {_fmt_runs(exp, miss)}")
@@ -1014,32 +986,6 @@ def test_selfcheck_gap_list_names_the_missing_days(tmp_path):
     path = write(tmp_path, _ten_day_gap(make_frame(DA, 2023)), DA, 2023)
     msg = run(check_completeness, path).errors[0]
     assert "2023-05-10 00:00->2023-05-19 23:00" in msg and "240 slots" in msg
-
-
-def _split_layout(df: pd.DataFrame, cut: str, gap: tuple[str, str] | None = None) -> pd.DataFrame:
-    """Wind under its flat name before ``cut`` and as the 2-level string after it, like DE_LU 2021."""
-    early = df["timestamp_utc"] < pd.Timestamp(cut, tz="UTC")
-    out = df.drop(columns=["gen_wind_mw", "gen_solar_mw", "gen_hydro_mw"])
-    out["Wind Onshore"] = df["gen_wind_mw"].where(early)
-    out["('Wind Onshore', 'Actual Aggregated')"] = df["gen_wind_mw"].where(~early)
-    out["('Wind Onshore', 'Actual Consumption')"] = np.where(~early, 0.0, np.nan)
-    if gap:
-        hole = out["timestamp_utc"].between(*(pd.Timestamp(t, tz="UTC") for t in gap), inclusive="left")
-        out.loc[hole, "('Wind Onshore', 'Actual Aggregated')"] = np.nan
-    return out
-
-
-def test_selfcheck_two_spellings_of_one_series_are_read_together(tmp_path):
-    path = write(tmp_path, _split_layout(make_frame(GEN, 2024), "2024-07-01"), "wind_generation", 2024)
-    r = run(check_completeness, path)
-    assert not r.errors
-    assert any("Actual Consumption" in w for w in r.warnings)  # only the later layout carries it
-
-
-def test_selfcheck_a_real_gap_in_a_split_layout_still_fails(tmp_path):
-    df = _split_layout(make_frame(GEN, 2024), "2024-07-01", gap=("2024-10-01", "2024-11-01"))
-    msg = run(check_completeness, write(tmp_path, df, "wind_generation", 2024)).errors[0]
-    assert msg.startswith("Wind Onshore:") and "2024-10-01 00:00->2024-10-31 23:00" in msg
 
 
 def test_selfcheck_a_lost_october_hour_is_a_clock_error_not_a_completeness_error(tmp_path):
