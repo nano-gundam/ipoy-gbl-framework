@@ -10,7 +10,12 @@ import pytest
 
 from harmonise.clock import MARKET_TZ
 from metrics import thresholds
-from metrics.gate2_monthly import MIN_HIST_MONTHS, MIN_RECENT_MONTHS, compare, zone_months
+from metrics.gate2_monthly import (
+    MIN_HIST_MONTHS,
+    MIN_RECENT_MONTHS,
+    compare,
+    zone_months,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 

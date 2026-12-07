@@ -11,6 +11,11 @@ any gate.
 - Publisher: KYOS Energy Analytics (public page, no login)
 - Fetched with: `ingest/kyos.py`
 - Snapshot in this repo: fetched 2026-11-26, months 2016-01 to 2026-10
+  (fetched again 2026-12-07: identical, November not yet published)
+- Terms (checked 2026-12-07): the page says "© 2026 KYOS Energy Consulting BV. All
+  rights reserved." No terms of use, reuse licence or attribution rule was found
+  on power.kyos.com or kyos.com. The team decided to commit the snapshot anyway;
+  ask KYOS (info@kyos.com) if the files need to be removed or permission confirmed.
 
 The numbers come from the endpoint behind the page's charts
 (`POST /api/chart-data`). KYOS does not document it, so the request or response
