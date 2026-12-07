@@ -1,13 +1,12 @@
 """Build the checked Tier 1 screen dataset from the raw ENTSO-E files (PW03-CD-01, Part A).
 
-    python -m harmonise.build_screen                 # the 13 screen zones, 2019-2025
+    python -m harmonise.build_screen                 # the 13 screen zones, 2019-2026
     python -m harmonise.build_screen --zones SE3 NL  # a subset
-    python -m harmonise.build_screen --last-year 2026 --out data/processed/entsoe_2026
-        # add a newer (possibly partial) year; a separate --out keeps the locked 2019-2025 files untouched
+    python -m harmonise.build_screen --last-year 2025 --out <folder>   # other years or folder
 
 For every screen zone it writes, under ``data/processed/entsoe/``:
 
-* ``hourly/<ZONE>.parquet``: one continuous hourly UTC frame for 2019-2025 with
+* ``hourly/<ZONE>.parquet``: one continuous hourly UTC frame for 2019 to the last year with
   ``price_eur_mwh``, ``load_mw``, ``gen_wind_onshore_mw``, ``gen_solar_mw``. Built with
   the shared ``harmonise()`` (an hour is empty unless fully covered; nothing is filled).
   Used for price level, volatility, capture rates and growth (metric dictionary 0.2).
@@ -56,7 +55,7 @@ OUT = ROOT / "data" / "processed" / "entsoe"
 
 SCREEN_ZONES = ["SE3", "NL", "DE-LU", "ES", "IT-NORD", "IT-CNOR", "IT-CSUD", "IT-SUD",
                 "IT-CALA", "IT-SICI", "IT-SARD", "PL", "LT"]
-YEARS = range(2019, 2026)
+YEARS = range(2019, 2027)
 MARKET_TZ = "Europe/Berlin"
 VALID_YEAR_SHARE = 0.98  # metric dictionary 0.4
 
