@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from harmonise.clock import MARKET_TZ
+from metrics import thresholds
 from metrics.gate2 import (
     SCREEN_DIR,
     SCREEN_ZONES,
@@ -33,26 +34,36 @@ from metrics.gate2 import (
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "data" / "processed" / "indicators"
 
-BENCHMARK = "SE3"
-LOW_BASELOAD_EUR_MWH = 5.0      # month's capture rate unstable below this (dictionary v0 s.4)
-MIN_SPREAD_DAY_SHARE = 0.90     # share of valid days a month needs for its spread [choice]
-RECENT_MONTHS = 12              # recent window: the latest 12 complete months [choice]
-MIN_RECENT_MONTHS = 9           # of the 12 [choice]
-MIN_HIST_MONTHS = 48            # of the historical window [choice]
-CRISIS_YEAR = 2022
-
-# Monthly scoring thresholds [choice, set on the 2019-2025 numbers]
-TOL_CR_PTS = 2.0                # a month is "at least as good as SE3" if margin >= -2 points
-PASS_SHARE = 0.60               # share of months at least as good: pass
-COND_SHARE = 0.40               # conditional between 40 % and 60 %; fail below
-TOL_SPREAD = 0.0                # spread: at least as good means >= SE3 that month
-TREND_FLAG_PTS_PER_YEAR = -2.0  # historical trend worse than this is flagged
+# Rule values: config/thresholds_pw04.csv (meaning, status and source of each are there)
+_T = thresholds.read("gate2", [
+    "benchmark", "crisis_year", "valid_hour_share", "low_baseload", "min_spread_day_share",
+    "recent_months", "min_recent_months", "min_historical_months", "min_trend_months",
+    "tolerance_capture_rate", "tolerance_spread", "pass_share", "conditional_share",
+    "trend_flag", "mandatory_indicators"])
+BENCHMARK = _T["benchmark"]
+CRISIS_YEAR = _T["crisis_year"]
+VALID_HOUR_PCT = _T["valid_hour_share"]
+LOW_BASELOAD_EUR_MWH = _T["low_baseload"]
+MIN_SPREAD_DAY_SHARE = _T["min_spread_day_share"]
+RECENT_MONTHS = _T["recent_months"]
+MIN_RECENT_MONTHS = _T["min_recent_months"]
+MIN_HIST_MONTHS = _T["min_historical_months"]
+MIN_TREND_MONTHS = _T["min_trend_months"]
+TOL_CR_PTS = _T["tolerance_capture_rate"]
+TOL_SPREAD = _T["tolerance_spread"]
+PASS_SHARE = _T["pass_share"]
+COND_SHARE = _T["conditional_share"]
+TREND_FLAG_PTS_PER_YEAR = _T["trend_flag"]
+MANDATORY = _T["mandatory_indicators"]
 
 INDICATORS = {
     # name: (column, margin function, tolerance, mandatory)
-    "capture_rate": ("capture_rate_wind_onshore", "points", TOL_CR_PTS, True),
-    "spread_4h": ("spread_4h_eur_mwh", "ratio", TOL_SPREAD, False),
+    "capture_rate": ("capture_rate_wind_onshore", "points", TOL_CR_PTS, "capture_rate" in MANDATORY),
+    "spread_4h": ("spread_4h_eur_mwh", "ratio", TOL_SPREAD, "spread_4h" in MANDATORY),
 }
+_unknown = set(MANDATORY) - set(INDICATORS)
+if _unknown:
+    raise ValueError(f"mandatory_indicators names unknown indicators: {sorted(_unknown)}")
 
 
 # --------------------------------------------------------------------------- #
@@ -79,7 +90,7 @@ def zone_months(hourly: pd.DataFrame, native: pd.DataFrame, zone: str) -> pd.Dat
     for m, h in hourly.groupby(hm):
         expected = len(h)                       # the hourly index holds every local hour
         p = h["price_eur_mwh"]
-        need = min_valid_hours(expected)
+        need = min_valid_hours(expected, VALID_HOUR_PCT)
         price_ok = int(p.notna().sum()) >= need
         cap = capture(p, h["gen_wind_onshore_mw"])
         wind_ok = price_ok and cap["n_hours"] >= need
@@ -157,7 +168,7 @@ def window_months(all_months: list[str], window: str, crisis_off: bool) -> list[
 
 def trend_pts_per_year(marg: pd.DataFrame) -> float:
     """OLS slope of the monthly margin on time, in points per year."""
-    if len(marg) < 24:
+    if len(marg) < MIN_TREND_MONTHS:
         return np.nan
     t = pd.PeriodIndex(marg["month"], freq="M")
     x = (t.year + (t.month - 0.5) / 12).to_numpy(dtype=float)
@@ -240,18 +251,54 @@ def gate2_verdict(scores: dict[str, str]) -> str:
     on its own: FAIL is not used. CONDITIONAL if any mandatory score (recent or
     historical) is 1, 0 or ND, or the spread scores 0. PASS otherwise.
     """
-    mand = [v for k, v in scores.items() if k.startswith("capture_rate")]
-    other = [v for k, v in scores.items() if not k.startswith("capture_rate")]
+    is_mandatory = lambda key: key.rsplit("_", 1)[0] in MANDATORY   # "capture_rate_recent"
+    mand = [v for k, v in scores.items() if is_mandatory(k)]
+    other = [v for k, v in scores.items() if not is_mandatory(k)]
     if any(v != "2" for v in mand) or "0" in other:
         return "CONDITIONAL"
     return "PASS"
+
+
+LABELS = {"capture_rate": "capture rate", "spread_4h": "spread"}
+
+
+def gate2_reason(g: pd.DataFrame) -> str:
+    """The verdict in plain words, from one zone's ``compare`` rows for one crisis setting:
+    every score that makes it CONDITIONAL, or what makes it PASS, then a falling-trend note."""
+    rows = {(r.indicator, r.window): r for r in g.itertuples()}
+    causes = []
+    for (ind, win), r in rows.items():
+        if r.score == "2" or (ind not in MANDATORY and r.score != "0"):
+            continue
+        name = f"{LABELS[ind]} {win}"
+        if r.score == "ND":
+            need = MIN_RECENT_MONTHS if win == "recent" else MIN_HIST_MONTHS
+            causes.append(f"{name} ND: {r.n_months} valid months, needs {need}")
+        else:
+            cut, to = (PASS_SHARE, 2) if r.score == "1" else (COND_SHARE, 1)
+            causes.append(f"{name} scores {r.score}: {thresholds.pct_text(r.share_at_least_as_good, cut)}"
+                          f" of months at least as good as {BENCHMARK}, needs {thresholds.pct_text(cut)} for {to}")
+    if not causes:
+        for ind in INDICATORS:
+            if ind in MANDATORY:
+                shares = ", ".join(f"{w} {thresholds.pct_text(rows[(ind, w)].share_at_least_as_good)}"
+                                   for w in ("recent", "historical") if (ind, w) in rows)
+                causes.append(f"{LABELS[ind]} scores 2 in both windows ({shares} of months"
+                              f" at least as good as {BENCHMARK})")
+            else:
+                causes.append(f"{LABELS[ind]} has no score 0")
+    notes = [f"note: own {LABELS[r.indicator]} trend {r.own_trend_pts_per_year:+.1f} points a year,"
+             " flagged, reported only" for r in rows.values() if r.flag_falling_trend]
+    text = "; ".join(causes + notes)
+    return text[:1].upper() + text[1:]
 
 
 def verdicts(comp: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (zone, crisis), g in comp.groupby(["zone", "crisis_2022"]):
         sc = {f"{r.indicator}_{r.window}": r.score for r in g.itertuples()}
-        rows.append({"zone": zone, "crisis_2022": crisis, **sc, "gate2_verdict": gate2_verdict(sc)})
+        rows.append({"zone": zone, "crisis_2022": crisis, **sc, "gate2_verdict": gate2_verdict(sc),
+                     "reason": gate2_reason(g)})
     return pd.DataFrame(rows)
 
 

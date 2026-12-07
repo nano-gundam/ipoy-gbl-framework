@@ -1,6 +1,6 @@
 # Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built on 2026-12-01 23:41 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
+Built on 2026-12-07 17:49 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
 EEX trade dates: 2026-08-06 to 2026-11-27, 82 days.
 
 Files:
@@ -34,22 +34,22 @@ No futures price here is used for any forecast.
 
 ## Gate 4 liquidity verdict (PW04-MV-01 draft rule §3)
 
-| futures_area | reference | ratio_month | ratio_quarter | ratio_year | score_month | score_quarter | score_year | gate4_liquidity_verdict |
-| ------------ | --------- | ----------- | ------------- | ---------- | ----------- | ------------- | ---------- | ----------------------- |
-| SE3          | SE3       | 1.0         | 1.0           | 1.0        | 2           | 2             | 2          | PASS                    |
-| NL           | SE3       | 445.179     | 403.024       | 57.037     | 2           | 2             | 2          | PASS                    |
-| DE           | SE3       | 32531.643   | 17969.8       | 1608.635   | 2           | 2             | 2          | PASS                    |
-| ES           | SE3       | 1096.132    | 775.959       | 117.568    | 2           | 2             | 2          | PASS                    |
-| PL           | SE3       | 3.501       | 2.572         | 0.016      | 2           | 2             | 0          | CONDITIONAL             |
-| LT           | SE3       |             |               |            | ND          | ND            | ND         | CONDITIONAL             |
-| IT           | SE3       | 3129.693    | 1717.175      | 151.587    | 2           | 2             | 2          | PASS                    |
-| SE3          | NORDIC    | 0.008       | 0.01          | 0.128      | 0           | 0             | 0          | FAIL                    |
-| NL           | NORDIC    | 3.614       | 4.146         | 7.322      | 2           | 2             | 2          | PASS                    |
-| DE           | NORDIC    | 264.06      | 184.84        | 206.493    | 2           | 2             | 2          | PASS                    |
-| ES           | NORDIC    | 8.897       | 7.982         | 15.092     | 2           | 2             | 2          | PASS                    |
-| PL           | NORDIC    | 0.028       | 0.026         | 0.002      | 0           | 0             | 0          | FAIL                    |
-| LT           | NORDIC    |             |               |            | ND          | ND            | ND         | CONDITIONAL             |
-| IT           | NORDIC    | 25.404      | 17.663        | 19.458     | 2           | 2             | 2          | PASS                    |
+| futures_area | reference | ratio_month | ratio_quarter | ratio_year | score_month | score_quarter | score_year | gate4_liquidity_verdict | reason                                                                                      |
+| ------------ | --------- | ----------- | ------------- | ---------- | ----------- | ------------- | ---------- | ----------------------- | ------------------------------------------------------------------------------------------- |
+| SE3          | SE3       | 1.0         | 1.0           | 1.0        | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of SE3 zonal                              |
+| NL           | SE3       | 445.179     | 403.024       | 57.037     | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of SE3 zonal                              |
+| DE           | SE3       | 32531.643   | 17969.8       | 1608.635   | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of SE3 zonal                              |
+| ES           | SE3       | 1096.132    | 775.959       | 117.568    | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of SE3 zonal                              |
+| PL           | SE3       | 3.501       | 2.572         | 0.016      | 2           | 2             | 0          | CONDITIONAL             | Year scores 0: volume 2% of SE3 zonal, needs 50% for 1                                      |
+| LT           | SE3       |             |               |            | ND          | ND            | ND         | CONDITIONAL             | Month ND: not measured; Quarter ND: not measured; Year ND: not measured                     |
+| IT           | SE3       | 3129.693    | 1717.175      | 151.587    | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of SE3 zonal                              |
+| SE3          | NORDIC    | 0.008       | 0.01          | 0.128      | 0           | 0             | 0          | FAIL                    | Year and Quarter both score 0: Year volume 13% of Nordic system, Quarter 1%, needs 50%      |
+| NL           | NORDIC    | 3.614       | 4.146         | 7.322      | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of Nordic system                          |
+| DE           | NORDIC    | 264.06      | 184.84        | 206.493    | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of Nordic system                          |
+| ES           | NORDIC    | 8.897       | 7.982         | 15.092     | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of Nordic system                          |
+| PL           | NORDIC    | 0.028       | 0.026         | 0.002      | 0           | 0             | 0          | FAIL                    | Year and Quarter both score 0: Year volume under 1% of Nordic system, Quarter 3%, needs 50% |
+| LT           | NORDIC    |             |               |            | ND          | ND            | ND         | CONDITIONAL             | Month ND: not measured; Quarter ND: not measured; Year ND: not measured                     |
+| IT           | NORDIC    | 25.404      | 17.663        | 19.458     | 2           | 2             | 2          | PASS                    | Month, Quarter and Year volumes all at least 100% of Nordic system                          |
 
 Each product's whole-window ratio to SE3 scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below). **FAIL** if Year
 and Quarter both score 0, **PASS** if all three score 2, otherwise **CONDITIONAL**. A product the

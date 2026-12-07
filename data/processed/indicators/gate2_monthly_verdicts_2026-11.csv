@@ -1,27 +1,27 @@
-zone,crisis_2022,capture_rate_recent,capture_rate_historical,spread_4h_recent,spread_4h_historical,gate2_verdict
-DE-LU,excluded,2,2,2,2,PASS
-DE-LU,included,2,2,2,2,PASS
-ES,excluded,2,2,2,1,PASS
-ES,included,2,2,2,1,PASS
-IT-CALA,excluded,2,2,2,2,PASS
-IT-CALA,included,2,2,2,2,PASS
-IT-CNOR,excluded,2,2,2,2,PASS
-IT-CNOR,included,2,2,2,2,PASS
-IT-CSUD,excluded,2,2,2,2,PASS
-IT-CSUD,included,2,2,2,2,PASS
-IT-NORD,excluded,2,2,2,1,PASS
-IT-NORD,included,2,2,2,1,PASS
-IT-SARD,excluded,2,2,2,2,PASS
-IT-SARD,included,2,2,2,2,PASS
-IT-SICI,excluded,2,2,2,2,PASS
-IT-SICI,included,2,2,2,2,PASS
-IT-SUD,excluded,2,2,2,2,PASS
-IT-SUD,included,2,2,2,2,PASS
-LT,excluded,2,2,2,2,PASS
-LT,included,2,2,2,2,PASS
-NL,excluded,2,2,2,2,PASS
-NL,included,2,2,2,2,PASS
-PL,excluded,2,2,2,2,PASS
-PL,included,2,2,2,2,PASS
-SE3,excluded,2,2,2,2,PASS
-SE3,included,2,2,2,2,PASS
+zone,crisis_2022,capture_rate_recent,capture_rate_historical,spread_4h_recent,spread_4h_historical,gate2_verdict,reason
+DE-LU,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 73%, historical 63% of months at least as good as SE3); spread has no score 0"
+DE-LU,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 73%, historical 67% of months at least as good as SE3); spread has no score 0"
+ES,excluded,2,2,2,1,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 87% of months at least as good as SE3); spread has no score 0"
+ES,included,2,2,2,1,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 88% of months at least as good as SE3); spread has no score 0"
+IT-CALA,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0"
+IT-CALA,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0"
+IT-CNOR,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 99% of months at least as good as SE3); spread has no score 0"
+IT-CNOR,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 99% of months at least as good as SE3); spread has no score 0"
+IT-CSUD,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 94% of months at least as good as SE3); spread has no score 0"
+IT-CSUD,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 95% of months at least as good as SE3); spread has no score 0"
+IT-NORD,excluded,2,2,2,1,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0"
+IT-NORD,included,2,2,2,1,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0"
+IT-SARD,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 90% of months at least as good as SE3); spread has no score 0"
+IT-SARD,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 91% of months at least as good as SE3); spread has no score 0"
+IT-SICI,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 89% of months at least as good as SE3); spread has no score 0"
+IT-SICI,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 91% of months at least as good as SE3); spread has no score 0"
+IT-SUD,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 95% of months at least as good as SE3); spread has no score 0"
+IT-SUD,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 96% of months at least as good as SE3); spread has no score 0"
+LT,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 83%, historical 87% of months at least as good as SE3); spread has no score 0"
+LT,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 83%, historical 88% of months at least as good as SE3); spread has no score 0"
+NL,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 91%, historical 88% of months at least as good as SE3); spread has no score 0"
+NL,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 91%, historical 88% of months at least as good as SE3); spread has no score 0"
+PL,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 96% of months at least as good as SE3); spread has no score 0"
+PL,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 92%, historical 96% of months at least as good as SE3); spread has no score 0"
+SE3,excluded,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0; note: own capture rate trend -2.4 points a year, flagged, reported only"
+SE3,included,2,2,2,2,PASS,"Capture rate scores 2 in both windows (recent 100%, historical 100% of months at least as good as SE3); spread has no score 0; note: own capture rate trend -2.3 points a year, flagged, reported only"
