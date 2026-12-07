@@ -1,11 +1,12 @@
 """Build the checked Tier 1 screen dataset from the raw ENTSO-E files (PW03-CD-01, Part A).
 
-    python -m harmonise.build_screen                 # the 13 screen zones, 2019-2025
+    python -m harmonise.build_screen                 # the 13 screen zones, 2019-2026
     python -m harmonise.build_screen --zones SE3 NL  # a subset
+    python -m harmonise.build_screen --last-year 2025 --out <folder>   # other years or folder
 
 For every screen zone it writes, under ``data/processed/entsoe/``:
 
-* ``hourly/<ZONE>.parquet``: one continuous hourly UTC frame for 2019-2025 with
+* ``hourly/<ZONE>.parquet``: one continuous hourly UTC frame for 2019 to the last year with
   ``price_eur_mwh``, ``load_mw``, ``gen_wind_onshore_mw``, ``gen_solar_mw``. Built with
   the shared ``harmonise()`` (an hour is empty unless fully covered; nothing is filled).
   Used for price level, volatility, capture rates and growth (metric dictionary 0.2).
@@ -54,7 +55,7 @@ OUT = ROOT / "data" / "processed" / "entsoe"
 
 SCREEN_ZONES = ["SE3", "NL", "DE-LU", "ES", "IT-NORD", "IT-CNOR", "IT-CSUD", "IT-SUD",
                 "IT-CALA", "IT-SICI", "IT-SARD", "PL", "LT"]
-YEARS = range(2019, 2026)
+YEARS = range(2019, 2027)
 MARKET_TZ = "Europe/Berlin"
 VALID_YEAR_SHARE = 0.98  # metric dictionary 0.4
 
@@ -250,27 +251,32 @@ def coverage(hourly: pd.DataFrame) -> pd.DataFrame:
 
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> None:
+    global YEARS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--zones", nargs="*", default=SCREEN_ZONES)
+    parser.add_argument("--last-year", type=int, default=YEARS[-1])
+    parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
     zones = [resolve_zone(z) for z in args.zones]
+    YEARS = range(YEARS[0], args.last_year + 1)
+    out = args.out
 
-    (OUT / "hourly").mkdir(parents=True, exist_ok=True)
-    (OUT / "native_prices").mkdir(parents=True, exist_ok=True)
+    (out / "hourly").mkdir(parents=True, exist_ok=True)
+    (out / "native_prices").mkdir(parents=True, exist_ok=True)
 
     log = run_data_tests(zones)
-    log.to_csv(OUT / "data_test_log.csv", index=False)
+    log.to_csv(out / "data_test_log.csv", index=False)
     print(f"data tests: {len(log)} findings ({(log.level == 'error').sum()} errors)")
 
     cov = []
     for zone in zones:
         hourly = build_hourly(zone)
-        hourly.to_parquet(OUT / "hourly" / f"{zone}.parquet")
-        build_native_prices(zone).to_parquet(OUT / "native_prices" / f"{zone}.parquet")
+        hourly.to_parquet(out / "hourly" / f"{zone}.parquet")
+        build_native_prices(zone).to_parquet(out / "native_prices" / f"{zone}.parquet")
         cov.append(coverage(hourly))
         print(f"{zone}: done")
     cov = pd.concat(cov, ignore_index=True)
-    cov.to_csv(OUT / "coverage.csv", index=False)
+    cov.to_csv(out / "coverage.csv", index=False)
     print(f"coverage: {(~cov.valid_year).sum()} of {len(cov)} zone-series-years below 98 %  ({date.today()})")
 
 
