@@ -6,11 +6,13 @@
 Step 1 builds one row per zone x calendar month (CET/CEST) from the screen dataset
 (``data/processed/entsoe/hourly`` and ``native_prices``), reusing ``metrics.gate2`` for the
 capture and spread formulas. Step 2 compares every zone with SE3 on the same month and
-scores it twice (recent, historical), with and without 2022.
+scores it twice (recent, historical), with and without 2022. Beside them, one row per
+zone x calendar year over all the year's hours (reported only), the last year a part year.
 Rules: ``docs/methods/gate2-gate4-rules-pw04-draft.md``.
 
 Writes, in ``data/processed/indicators/``:
   gate2_monthly_<last month>.csv          zone x month indicators
+  gate2_yearly_<last month>.csv           zone x year indicators, over all the year's hours
   gate2_monthly_vs_se3_<last month>.csv   zone x window x crisis switch: shares, margins, scores
 """
 from __future__ import annotations
@@ -78,49 +80,82 @@ def month_key(index: pd.DatetimeIndex) -> pd.PeriodIndex:
     return index.tz_convert(MARKET_TZ).tz_localize(None).to_period("M")
 
 
-def zone_months(hourly: pd.DataFrame, native: pd.DataFrame, zone: str) -> pd.DataFrame:
-    """One row per complete calendar month for one zone.
+def period_values(h: pd.DataFrame, n: pd.DataFrame, spread_4h: pd.Series, n_days: int) -> dict:
+    """Gate 2 values over one period (a month or a year) of one zone.
 
-    A month is **complete** when its last local day is in the data. Its price is
-    **valid** when at least 98 % of its expected hours have a price (same rule as the
-    year, applied to the month). The capture rate also needs 98 % of hours with both price
-    and wind; otherwise it is empty and ``flag_low_coverage_wind`` is set.
+    ``h``: the period's hourly rows (every local hour), ``n``: its native-step prices,
+    ``spread_4h``: the 4-hour spread of its valid days, ``n_days``: its number of days.
+    The price is **valid** when at least 98 % of the expected hours have a price; the capture
+    rate also needs 98 % of hours with both price and wind, otherwise it is empty and
+    ``flag_low_coverage_wind`` is set. Empty too if |mean price| < 5 EUR/MWh. The spread
+    needs 90 % of the days valid. Values: config/thresholds_pw04.csv.
     """
+    expected = len(h)
+    p = h["price_eur_mwh"]
+    need = min_valid_hours(expected, VALID_HOUR_PCT)
+    price_ok = int(p.notna().sum()) >= need
+    cap = capture(p, h["gen_wind_onshore_mw"])
+    wind_ok = price_ok and cap["n_hours"] >= need
+    low_base = wind_ok and abs(cap["baseload"]) < LOW_BASELOAD_EUR_MWH
+    neg = n["price_eur_mwh"].dropna()
+    dt_h = n.loc[neg.index, "mtu_minutes"] / 60
+    return {
+        "expected_hours": expected,
+        "coverage_price_pct": p.notna().sum() / expected * 100,
+        "price_mean_eur_mwh": float(p.mean()) if price_ok else np.nan,
+        "capture_rate_wind_onshore": cap["capture_rate"] if wind_ok and not low_base else np.nan,
+        "capture_rate_nonneg_wind_onshore": (cap["capture_rate_nonneg"]
+                                             if wind_ok and not low_base else np.nan),
+        "energy_wind_onshore_gwh": cap["energy_mwh"] / 1000 if wind_ok else np.nan,
+        "neg_time_share_pct": (float(dt_h[neg < 0].sum() / dt_h.sum() * 100)
+                               if price_ok and dt_h.sum() else np.nan),
+        "spread_4h_eur_mwh": (float(spread_4h.mean()) if len(spread_4h) >= MIN_SPREAD_DAY_SHARE * n_days
+                              else np.nan),
+        "n_spread_days": len(spread_4h),
+        "flag_low_coverage_wind": not wind_ok,
+        "flag_low_baseload": bool(low_base),
+    }
+
+
+def _spreads_by_month(native: pd.DataFrame) -> pd.Series:
+    spreads = daily_spreads(native["price_eur_mwh"], native["mtu_minutes"])["spread_4h"]
+    spreads.index = pd.PeriodIndex(pd.to_datetime(spreads.index), freq="M")
+    return spreads
+
+
+def zone_months(hourly: pd.DataFrame, native: pd.DataFrame, zone: str) -> pd.DataFrame:
+    """One row per calendar month for one zone (``complete_months`` keeps the complete ones).
+    A month is **complete** when its last local day is in the data."""
     hm = month_key(hourly.index)
     nm = month_key(native.index)
-    spreads = daily_spreads(native["price_eur_mwh"], native["mtu_minutes"])
-    spreads.index = pd.PeriodIndex(pd.to_datetime(spreads.index), freq="M") if len(spreads) else spreads.index
+    spreads = _spreads_by_month(native)
     rows = []
     for m, h in hourly.groupby(hm):
-        expected = len(h)                       # the hourly index holds every local hour
-        p = h["price_eur_mwh"]
-        need = min_valid_hours(expected, VALID_HOUR_PCT)
-        price_ok = int(p.notna().sum()) >= need
-        cap = capture(p, h["gen_wind_onshore_mw"])
-        wind_ok = price_ok and cap["n_hours"] >= need
-        low_base = wind_ok and abs(cap["baseload"]) < LOW_BASELOAD_EUR_MWH
-        n = native[nm == m]
-        neg = n["price_eur_mwh"].dropna()
-        dt_h = n.loc[neg.index, "mtu_minutes"] / 60
-        sp = spreads[spreads.index == m]["spread_4h"] if len(spreads) else pd.Series(dtype=float)
-        days_in_month = m.days_in_month
-        rows.append({
-            "zone": zone, "month": str(m), "year": m.year,
-            "expected_hours": expected,
-            "coverage_price_pct": p.notna().sum() / expected * 100,
-            "price_mean_eur_mwh": float(p.mean()) if price_ok else np.nan,
-            "capture_rate_wind_onshore": cap["capture_rate"] if wind_ok and not low_base else np.nan,
-            "capture_rate_nonneg_wind_onshore": (cap["capture_rate_nonneg"]
-                                                 if wind_ok and not low_base else np.nan),
-            "energy_wind_onshore_gwh": cap["energy_mwh"] / 1000 if wind_ok else np.nan,
-            "neg_time_share_pct": (float(dt_h[neg < 0].sum() / dt_h.sum() * 100)
-                                   if price_ok and dt_h.sum() else np.nan),
-            "spread_4h_eur_mwh": (float(sp.mean()) if len(sp) >= MIN_SPREAD_DAY_SHARE * days_in_month
-                                  else np.nan),
-            "n_spread_days": len(sp),
-            "flag_low_coverage_wind": not wind_ok,
-            "flag_low_baseload": bool(low_base),
-        })
+        rows.append({"zone": zone, "month": str(m), "year": m.year,
+                     **period_values(h, native[nm == m], spreads[spreads.index == m], m.days_in_month)})
+    return pd.DataFrame(rows)
+
+
+def zone_years(hourly: pd.DataFrame, native: pd.DataFrame, zone: str, last_complete: str) -> pd.DataFrame:
+    """One row per calendar year for one zone, over its hours up to the end of ``last_complete``.
+
+    Values over all the year's hours (and valid days), not the mean of the monthly values, with
+    the monthly rules applied to the year. A year cut short by ``last_complete`` is a part year.
+    """
+    end = pd.Period(last_complete, freq="M")
+    hourly = hourly[month_key(hourly.index) <= end]
+    native = native[month_key(native.index) <= end]
+    hm, nm = month_key(hourly.index), month_key(native.index)
+    spreads = _spreads_by_month(native)
+    rows = []
+    for y in sorted(set(hm.year)):
+        months = hm[hm.year == y]
+        first, last = months.min(), months.max()
+        h = hourly[hm.year == y]
+        n_days = len(set(h.index.tz_convert(MARKET_TZ).date))
+        rows.append({"zone": zone, "year": y, "first_month": str(first), "last_month": str(last),
+                     "part_year": not (first.month == 1 and last.month == 12),
+                     **period_values(h, native[nm.year == y], spreads[spreads.index.year == y], n_days)})
     return pd.DataFrame(rows)
 
 
@@ -316,15 +351,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--zones", nargs="+", default=SCREEN_ZONES)
     ap.add_argument("--screen-dir", type=Path, default=SCREEN_DIR)
     args = ap.parse_args(argv)
-    tables, lasts = [], []
-    for z in args.zones:
-        h, n = load_zone(z, args.screen_dir)
-        tables.append(zone_months(h, n, z))
-        lasts.append(last_complete_month(h))
-    monthly = pd.concat(tables, ignore_index=True)
-    last = min(lasts)                                         # latest month complete in every zone
+    data = {z: load_zone(z, args.screen_dir) for z in args.zones}
+    last = min(last_complete_month(h) for h, _ in data.values())   # latest month complete in every zone
+    monthly = pd.concat([zone_months(h, n, z) for z, (h, n) in data.items()], ignore_index=True)
     monthly = complete_months(monthly, last)
     monthly.to_csv(OUT_DIR / f"gate2_monthly_{last}.csv", index=False)
+    yearly = pd.concat([zone_years(h, n, z, last) for z, (h, n) in data.items()], ignore_index=True)
+    yearly.to_csv(OUT_DIR / f"gate2_yearly_{last}.csv", index=False)
     comp = compare(monthly)
     comp.to_csv(OUT_DIR / f"gate2_monthly_vs_se3_{last}.csv", index=False)
     ver = verdicts(comp)
