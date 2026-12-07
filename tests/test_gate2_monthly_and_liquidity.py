@@ -8,6 +8,7 @@ import pytest
 from metrics.futures_liquidity import WINDOW, market_verdict, score_ratio, verdict_table
 from metrics.gate2_monthly import (
     gate2_verdict,
+    last_complete_month,
     margins,
     summarise,
     trend_pts_per_year,
@@ -61,6 +62,19 @@ def test_crisis_switch_removes_2022_and_recent_is_last_12():
     hist_off = window_months(months, "historical", crisis_off=True)
     assert len(hist_off) == 72 and not any(m.startswith("2022") for m in hist_off)
     assert window_months(months, "recent", crisis_off=False) == months[-12:]
+
+
+@pytest.mark.parametrize("last_price_utc, expected", [
+    ("2026-12-02 22:00", "2026-11"),   # download on 3 Dec: December is not complete
+    ("2026-11-30 22:00", "2026-11"),   # 23:00 CET on 30 Nov: last day of November is in
+    ("2026-11-30 10:00", "2026-11"),   # part of the last day still counts as the day being in the data
+    ("2026-11-29 22:00", "2026-10"),
+    ("2025-12-31 22:00", "2025-12"),   # locked screen: ends 23:00 CET on 31 Dec
+])
+def test_last_complete_month_needs_the_months_last_local_day(last_price_utc, expected):
+    idx = pd.date_range("2025-10-01", "2026-12-31 22:00", freq="h", tz="UTC")
+    price = pd.Series(50.0, index=idx).where(idx <= pd.Timestamp(last_price_utc, tz="UTC"))
+    assert last_complete_month(pd.DataFrame({"price_eur_mwh": price})) == expected
 
 
 def test_trend_slope_points_per_year():

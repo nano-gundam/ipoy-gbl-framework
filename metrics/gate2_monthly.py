@@ -109,12 +109,19 @@ def zone_months(hourly: pd.DataFrame, native: pd.DataFrame, zone: str) -> pd.Dat
     return pd.DataFrame(rows)
 
 
-def load_zone(zone: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    hourly = pd.read_parquet(SCREEN_DIR / "hourly" / f"{zone}.parquet")
-    native = pd.read_parquet(SCREEN_DIR / "native_prices" / f"{zone}.parquet")
+def load_zone(zone: str, screen_dir: Path = SCREEN_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
+    hourly = pd.read_parquet(screen_dir / "hourly" / f"{zone}.parquet")
+    native = pd.read_parquet(screen_dir / "native_prices" / f"{zone}.parquet")
     # drop the partial first local day (data start at 2018-12-31 23:00 UTC = 2019-01-01 00:00 CET)
     keep = lambda df: df[df.index.tz_convert(MARKET_TZ).year >= 2019]
     return keep(hourly), keep(native)
+
+
+def last_complete_month(hourly: pd.DataFrame) -> str:
+    """Latest month whose last local day has a price (rules draft 1.1); the screen grid runs to year end."""
+    last_day = hourly["price_eur_mwh"].dropna().index.max().tz_convert(MARKET_TZ)
+    month = pd.Period(last_day, freq="M")
+    return str(month if last_day.day == month.days_in_month else month - 1)
 
 
 def complete_months(table: pd.DataFrame, last_complete: str) -> pd.DataFrame:
@@ -251,13 +258,15 @@ def verdicts(comp: pd.DataFrame) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--zones", nargs="+", default=SCREEN_ZONES)
+    ap.add_argument("--screen-dir", type=Path, default=SCREEN_DIR)
     args = ap.parse_args(argv)
-    tables = []
+    tables, lasts = [], []
     for z in args.zones:
-        h, n = load_zone(z)
+        h, n = load_zone(z, args.screen_dir)
         tables.append(zone_months(h, n, z))
+        lasts.append(last_complete_month(h))
     monthly = pd.concat(tables, ignore_index=True)
-    last = monthly.groupby("zone")["month"].max().min()       # latest month every zone has
+    last = min(lasts)                                         # latest month complete in every zone
     monthly = complete_months(monthly, last)
     monthly.to_csv(OUT_DIR / f"gate2_monthly_{last}.csv", index=False)
     comp = compare(monthly)
