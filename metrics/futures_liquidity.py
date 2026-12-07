@@ -15,6 +15,7 @@ from string import Template
 
 import pandas as pd
 
+from metrics import thresholds
 from metrics.forward_prices import _connect, is_final_euronext, problem_runs
 
 SCHEMA_VERSION = "futures-liquidity-0.2"
@@ -32,7 +33,9 @@ EEX_AREAS = ("SE3", "NORDIC", "NL", "DE", "ES", "IT", "PL")
 EURONEXT_ONLY_AREAS = ("LT",)
 EURONEXT_AREAS = ("NORDIC", "SE3", "LT")
 MAIN_PRODUCT = "Base"
-MATURITIES = ("Month", "Quarter", "Year")
+# Rule values: config/thresholds_pw04.csv (meaning, status and source of each are there)
+_T = thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products"])
+MATURITIES = _T["scored_products"]
 EURONEXT_MATURITIES = ("Day", "Week", "Month", "Quarter", "Year")
 ALL_MATURITIES = ("Day", "Weekend", "Week", "Month", "Quarter", "Season", "Year")
 WINDOW = "window"
@@ -52,7 +55,7 @@ COLUMNS = [
     "avg_open_interest_mwh", "last_open_interest_mwh", "oi_null_rows",
 ]
 PEAK_COLUMNS = [c for c in COLUMNS if not c.startswith("ratio_")]
-PASS_RATIO, COND_RATIO = 1.0, 0.5  # PW04-MV-01 draft rule §3.2 [choice]
+PASS_RATIO, COND_RATIO = _T["pass_ratio"], _T["conditional_ratio"]
 LOTS_COLUMNS = [c.replace("_mwh", "_lots") for c in PEAK_COLUMNS]
 
 
@@ -207,6 +210,31 @@ def market_verdict(scores: dict[str, str]) -> str:
     return "PASS" if all(scores.get(m) == "2" for m in MATURITIES) else "CONDITIONAL"
 
 
+REFERENCE_LABELS = {"SE3": "SE3 zonal", "NORDIC": "Nordic system"}
+
+
+def liquidity_reason(ratios: dict, scores: dict, verdict: str, reference: str) -> str:
+    """The verdict in plain words: what makes it FAIL, every product that makes it CONDITIONAL,
+    or what makes it PASS."""
+    of = REFERENCE_LABELS[reference]
+    pct = thresholds.pct_text
+    if verdict == "FAIL":
+        return (f"Year and Quarter both score 0: Year volume {pct(ratios['Year'], COND_RATIO)} of {of},"
+                f" Quarter {pct(ratios['Quarter'], COND_RATIO)}, needs {pct(COND_RATIO)}")
+    if verdict == "PASS":
+        names = ", ".join(MATURITIES[:-1]) + f" and {MATURITIES[-1]}"
+        return f"{names} volumes all at least {pct(PASS_RATIO)} of {of}"
+    causes = []
+    for m in MATURITIES:
+        if scores[m] == "ND":
+            causes.append(f"{m} ND: not measured")
+        elif scores[m] != "2":
+            cut, to = (PASS_RATIO, 2) if scores[m] == "1" else (COND_RATIO, 1)
+            causes.append(f"{m} scores {scores[m]}: volume {pct(ratios[m], cut)} of {of},"
+                          f" needs {pct(cut)} for {to}")
+    return "; ".join(causes)
+
+
 def verdict_table(main: pd.DataFrame) -> pd.DataFrame:
     """Gate 4 liquidity verdict per screen futures area, once against each SE3 reference.
     A maturity the area does not list counts as 0; an area with no EEX rows is ND."""
@@ -217,10 +245,12 @@ def verdict_table(main: pd.DataFrame) -> pd.DataFrame:
             a = w[w["futures_area"] == area].set_index("maturity_type")[col]
             ratios = {m: a.get(m, 0.0 if len(a) else float("nan")) for m in MATURITIES}
             scores = {m: score_ratio(r) for m, r in ratios.items()}
+            verdict = market_verdict(scores)
             rows.append({"futures_area": area, "reference": ref,
                          **{f"ratio_{m.lower()}": ratios[m] for m in MATURITIES},
                          **{f"score_{m.lower()}": scores[m] for m in MATURITIES},
-                         "gate4_liquidity_verdict": market_verdict(scores)})
+                         "gate4_liquidity_verdict": verdict,
+                         "reason": liquidity_reason(ratios, scores, verdict, ref)})
     return pd.DataFrame(rows)
 
 

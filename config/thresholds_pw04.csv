@@ -1,0 +1,19 @@
+gate,setting,value,unit,status,set_by,source,meaning
+gate2,benchmark,SE3,zone,working,Methodology,rules-pw04 §1.2,Zone that every other zone is compared with
+gate2,crisis_year,2022,year,working,Methodology,rules-pw04 §2,Year removed when the crisis switch is set to excluded
+gate2,valid_hour_share,98,percent,working,Methodology,rules-pw04 §1.1 (dictionary v1 §0.4),A month is valid if at least this share of its hours have a price (rounded up)
+gate2,low_baseload,5.0,EUR/MWh,working,Methodology,rules-pw04 §1.1 (dictionary v0 §4),No capture rate for a month whose mean price is below this (in absolute value)
+gate2,min_spread_day_share,0.90,share,working,Methodology,rules-pw04 §1.1,Share of valid days a month needs to have a 4-hour spread
+gate2,recent_months,12,months,working,Methodology,rules-pw04 §1.3,Length of the recent window: the latest complete months
+gate2,min_recent_months,9,months,working,Methodology,rules-pw04 §1.3,Fewer valid months than this in the recent window gives ND
+gate2,min_historical_months,48,months,working,Methodology,rules-pw04 §1.3,Fewer valid months than this in the historical window gives ND
+gate2,min_trend_months,24,months,working,Coding & Data,not in rules-pw04 (question for Methodology),Fewer months than this gives no trend
+gate2,tolerance_capture_rate,2.0,percent,working,Methodology,rules-pw04 §1.4,A month's capture rate is at least as good as SE3 if it is at most this much below SE3
+gate2,tolerance_spread,0.0,percent,working,Methodology,rules-pw04 §1.4,A month's spread is at least as good as SE3 if it is at most this much below SE3
+gate2,pass_share,0.60,share,working,Methodology,rules-pw04 §1.5,Score 2 if at least this share of months are at least as good as SE3
+gate2,conditional_share,0.40,share,working,Methodology,rules-pw04 §1.5,Score 1 if at least this share of months are at least as good as SE3; score 0 below
+gate2,trend_flag,-2.0,points per year,working,Methodology,rules-pw04 §1.5,A zone's own capture-rate trend below this is flagged (reported only)
+gate2,mandatory_indicators,capture_rate,list,working,Methodology,rules-pw04 §1.5,Indicators that must score 2 in both windows for a PASS
+gate4,pass_ratio,1.0,ratio,working,Methodology,rules-pw04 §3.2,Score 2 if the volume is at least this multiple of the SE3 volume
+gate4,conditional_ratio,0.5,ratio,working,Methodology,rules-pw04 §3.2,Score 1 if the volume is at least this multiple of the SE3 volume; score 0 below
+gate4,scored_products,Month;Quarter;Year,list,working,Methodology,rules-pw04 §3.1,Futures products that are scored

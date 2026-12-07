@@ -57,9 +57,10 @@ TECHNOLOGIES = {"wind_onshore": "gen_wind_onshore_mw", "solar": "gen_solar_mw"}
 # --------------------------------------------------------------------------- #
 # Rules shared by every indicator (section 0)
 # --------------------------------------------------------------------------- #
-def min_valid_hours(expected: int) -> int:
-    """At least 98 % of the expected hours, rounded up: 8,585 of 8,760, 8,609 of 8,784."""
-    return -(-VALID_SHARE_PCT * expected // 100)  # integer ceiling, no float rounding
+def min_valid_hours(expected: int, share_pct: int = VALID_SHARE_PCT) -> int:
+    """At least 98 % of the expected hours, rounded up: 8,585 of 8,760, 8,609 of 8,784.
+    PW04 passes its own share from ``config/thresholds_pw04.csv``."""
+    return -(-share_pct * expected // 100)  # integer ceiling, no float rounding
 
 
 def is_valid(n_valid: int, expected: int) -> bool:

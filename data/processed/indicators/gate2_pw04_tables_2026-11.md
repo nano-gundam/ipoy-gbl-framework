@@ -1,9 +1,9 @@
 # Gate 2 and Gate 4 tables under the PW04 rules (monthly, vs SE3, crisis switch)
 
-From: Coding & Data · To: Methodology & Validation · Date: 03 Dec 2026  
+From: Coding & Data · To: Methodology & Validation · Date: 07 Dec 2026  
 Rules: `docs/methods/gate2-gate4-rules-pw04-draft.md` (PW04-MV-01 draft), applied unchanged, including every **[choice]** value  
 Data: 13 zones, every complete month 2019-01 to 2026-11  
-Code: `metrics/gate2_monthly.py` (MV's reference implementation, not modified) and `metrics/gate2_pw04_tables.py` (this layout). Run notes, checks and questions: section 8.
+Code: `metrics/gate2_monthly.py` (MV's reference implementation; rule values read from `config/thresholds_pw04.csv`, unchanged) and `metrics/gate2_pw04_tables.py` (this layout). Run notes, checks and questions: section 8.
 
 **Windows.** Recent = latest 12 complete months (**2025-12 to 2026-11**, at least 9 valid). Historical = every complete month since 2019-01 (at least 48 valid). Benchmark SE3. Crisis switch: every result is shown with 2022 included and excluded.
 
@@ -89,27 +89,27 @@ Margin against SE3, same month (%):
 | IT-CNOR | +28 | +10 | +17 | +22 | +38 | +25 | +10 | +30 | +72 | +41 | +40 | +20 |
 | IT-NORD | +31 | +9 | +14 | +23 | +38 | +26 | +9 | +33 | +71 | +39 | +37 | +22 |
 
-## 3. Capture rate, historical window: mean of the valid months per year
+## 3. Capture rate by year, over all the year's hours (reported, not scored)
 
-A summary of the monthly values for reading. The score uses the months, not these means.
+Each value is computed over all the hours of the year with both a price and onshore wind, with the monthly rules applied to the year: at least 98% of the year's hours, and no value if |mean price| < 5 EUR/MWh. It is not the mean of the monthly values, so a year missing one month of data is ND here even when its other months have values. The Gate 2 score uses the months. File: `gate2_yearly_2026-11.csv`.
 
-| Zone | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 | Own trend (pts/yr) |
+| Zone | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 (Jan–Nov) | Own trend (pts/yr) |
 |---|---|---|---|---|---|---|---|---|---|
-| SE3 | 0.949 | 0.790 | 0.876 | 0.717 | 0.756 | 0.695 | 0.751 | 0.795 | -2.3 |
-| NL | 0.956 | 0.888 | 0.904 | 0.890 | 0.862 | 0.844 | 0.889 | 0.876 (10) | -1.0 |
-| DE-LU | 0.862 | 0.809 | 0.840 | 0.828 | 0.841 | 0.822 | 0.875 | 0.877 (10) | +0.4 |
-| ES | 0.957 | 0.932 | 0.929 | 0.948 | 0.907 | 0.885 | 0.970 (11) | 0.979 | +0.2 |
-| PL | ND (0) | 0.951 | 0.931 | 0.899 | 0.891 | 0.892 | 0.946 | 0.937 | -0.2 |
-| LT | 0.947 (11) | 0.900 | 0.908 | 0.891 | 0.851 | 0.820 | 0.828 | 0.861 | -1.6 |
-| IT-SUD | 0.953 | 0.932 | 0.964 | 0.965 | 0.955 | 0.957 | 0.962 | 0.958 | +0.2 |
-| IT-CSUD | 0.967 | 0.933 | 0.974 | 0.975 | 0.974 | 0.965 | 0.973 (11) | 0.984 | +0.3 |
-| IT-SICI | 0.900 | 0.930 | 0.957 | 0.968 | 0.949 | 0.960 | 0.964 | 0.953 | +0.6 |
-| IT-SARD | 0.957 | 0.946 | 0.951 | 0.943 | 0.953 | 0.943 (11) | 0.931 | 0.946 | -0.2 |
-| IT-CALA | ND (0) | ND (0) | 0.968 | 0.974 | 0.954 | 0.968 | 0.967 | 0.964 | -0.1 |
-| IT-CNOR | 0.999 | 0.964 | 0.981 | 0.984 | 1.003 | 0.992 | 0.995 | 1.017 | +0.4 |
-| IT-NORD | 0.999 | 0.970 | 0.996 | 0.995 | 1.011 | 0.995 | 1.003 | 1.012 | +0.3 |
+| SE3 | 0.966 | 0.801 | 0.880 | 0.690 | 0.809 | 0.832 | 0.761 | 0.824 | -2.3 |
+| NL | 0.971 | 0.917 | 0.975 | 0.803 | 0.865 | 0.852 | 0.884 | 0.842 | -1.0 |
+| DE-LU | 0.858 | 0.807 | 0.834 | 0.715 | 0.826 | 0.822 | 0.866 | 0.885 | +0.4 |
+| ES | 0.957 | 0.954 | 0.927 | 0.958 | 0.875 | 0.880 | 0.965 | 0.926 | +0.2 |
+| PL | ND | 0.935 | 0.951 | 0.837 | 0.872 | 0.875 | 0.943 | 0.946 | -0.2 |
+| LT | 0.941 | 0.881 | 0.944 | 0.796 | 0.831 | 0.811 | 0.810 | 0.871 | -1.6 |
+| IT-SUD | 0.955 | 0.926 | 1.005 | 0.927 | 0.962 | 0.934 | 0.950 | 0.946 | +0.2 |
+| IT-CSUD | 0.973 | 0.923 | 1.007 | 0.916 | 0.987 | 0.944 | ND | 0.984 | +0.3 |
+| IT-SICI | 0.878 | 0.921 | 0.979 | 0.909 | 0.956 | 0.929 | 0.975 | 0.906 | +0.6 |
+| IT-SARD | 0.949 | 0.978 | 0.929 | 0.886 | 0.954 | ND | 0.949 | 0.927 | -0.2 |
+| IT-CALA | ND | ND | 0.974 | 0.927 | 0.961 | 0.944 | 0.964 | 0.934 | -0.1 |
+| IT-CNOR | 0.993 | 0.941 | 0.995 | 0.941 | 1.028 | 0.973 | 1.023 | 1.014 | +0.4 |
+| IT-NORD | 0.983 | 0.953 | 1.054 | 0.919 | 1.028 | 0.982 | 1.024 | 1.023 | +0.3 |
 
-(n) = number of valid months when not a full year. 2026 has 11 complete months in the data (2026-01 to 2026-11).
+2026 is a part year: January to November 2026, the complete months in the data. ND: PL 2019 (wind data on fewer than 98% of hours); IT-CSUD 2025 (wind data on fewer than 98% of hours); IT-SARD 2024 (wind data on fewer than 98% of hours); IT-CALA 2019 (price on 0% of hours); IT-CALA 2020 (price on 0% of hours).
 
 ## 4. Battery 4-hour spread: monthly, recent window (EUR/MWh)
 

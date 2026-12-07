@@ -9,7 +9,7 @@ from string import Template
 import numpy as np
 import pandas as pd
 
-from metrics.gate2_monthly import CRISIS_YEAR, TREND_FLAG_PTS_PER_YEAR, margins
+from metrics.gate2_monthly import CRISIS_YEAR, TREND_FLAG_PTS_PER_YEAR, below_trend_flag, margins
 from metrics.gate2_verdict import CONTRACT_YEARS, MIN_CONTRACT_YEARS, backtest_returns
 
 REPORT_TEMPLATE = Path(__file__).with_name("templates") / "gate2_pw04_tables_report.md"
@@ -43,7 +43,7 @@ def get(comp, zone, ind, window, crisis):
 
 
 def trend_cell(t):
-    return num(t, 1, True) + (" flag" if t < TREND_FLAG_PTS_PER_YEAR else "")
+    return num(t, 1, True) + (" flag" if below_trend_flag(t) else "")
 
 
 def backtest_ev(screen: pd.DataFrame, zones: list[str]) -> pd.DataFrame:
@@ -66,6 +66,7 @@ def nd_reason(r) -> str:
 
 def build(a) -> str:
     monthly = pd.read_csv(a.monthly)
+    yearly = pd.read_csv(a.yearly)
     comp = pd.read_csv(a.vs_se3, keep_default_na=False, na_values=[""])
     comp["score"] = comp["score"].astype(str)
     prev_comp = pd.read_csv(a.previous_vs_se3, keep_default_na=False, na_values=[""])
@@ -143,7 +144,7 @@ def build(a) -> str:
                          "no row" if new is None else trend_cell(new.own_trend_pts_per_year)])
             continue
         t_old, t_new = old.own_trend_pts_per_year, new.own_trend_pts_per_year
-        f_old, f_new = t_old < TREND_FLAG_PTS_PER_YEAR, t_new < TREND_FLAG_PTS_PER_YEAR
+        f_old, f_new = below_trend_flag(t_old), below_trend_flag(t_new)
         if f_old != f_new:
             flags_changed.append(f"{z} {'gains' if f_new else 'loses'}")
         if f_old != f_new or abs(t_new - t_old) >= 0.5 or pd.isna(t_old) != pd.isna(t_new):
@@ -176,23 +177,33 @@ def build(a) -> str:
     margin_table = md_table(["Zone"] + [mo[2:] for mo in months],
                             [[z] + [num(marg.loc[z, mo], 0, True) for mo in months] for z in zones[1:]])
 
-    # 3. Historical, by year
-    years = sorted(monthly.year.unique())
-    months_in_year = monthly.groupby("year").month.nunique()
-    yr = monthly.groupby(["zone", "year"])[CR].agg(["mean", "count"])
-    rows = []
+    # 3. Capture rate by year, over all the year's hours
+    years = sorted(yearly.year.unique())
+    yv = yearly.set_index(["zone", "year"])
+    part = yearly[yearly.part_year].drop_duplicates("year").set_index("year")
+    head = [f"{y} ({pd.Period(part.loc[y, 'first_month']).strftime('%b')}–"
+            f"{pd.Period(part.loc[y, 'last_month']).strftime('%b')})" if y in part.index else str(y)
+            for y in years]
+    rows, nd = [], []
     for z in zones:
         cells = []
         for y in years:
-            mean, cnt = yr.loc[(z, y)] if (z, y) in yr.index else (np.nan, 0)
-            cells.append(num(mean, 3) + ("" if cnt == months_in_year[y] else f" ({int(cnt)})"))
+            r = yv.loc[(z, y)]
+            cells.append(num(r[CR], 3) if pd.notna(r[CR]) else "ND")
+            if pd.isna(r[CR]):
+                why = ("mean price below 5 EUR/MWh" if r.flag_low_baseload
+                       else f"price on {num(r.coverage_price_pct, 0)}% of hours" if r.coverage_price_pct < 98
+                       else "wind data on fewer than 98% of hours")
+                nd.append(f"{z} {y} ({why})")
         cells.append(num(get(comp, z, "capture_rate", "historical", "included").own_trend_pts_per_year, 1, True))
         rows.append([z] + cells)
-    hist_table = md_table(["Zone"] + [str(y) for y in years] + ["Own trend (pts/yr)"], rows)
-    partial = [f" {y} has {months_in_year[y]} complete months in the data "
-               f"({monthly[monthly.year == y].month.min()} to {monthly[monthly.year == y].month.max()})."
-               for y in years if months_in_year[y] < 12]
-    partial_year_note = "".join(partial)
+    hist_table = md_table(["Zone"] + head + ["Own trend (pts/yr)"], rows)
+    yearly_note = "".join(
+        f" {y} is a part year: {pd.Period(part.loc[y, 'first_month']).strftime('%B')} to "
+        f"{pd.Period(part.loc[y, 'last_month']).strftime('%B')} {y}, the complete months in the data."
+        for y in part.index).strip()
+    if nd:
+        yearly_note += " ND: " + "; ".join(nd) + "."
 
     # 4. Spread
     wsp = monthly.pivot(index="zone", columns="month", values="spread_4h_eur_mwh")
@@ -248,7 +259,7 @@ def build(a) -> str:
         trend_flag=f"{TREND_FLAG_PTS_PER_YEAR:+.0f}".replace("-", "−"),
         prev_last=prev_last, change_table=change_table, change_summary=change_summary,
         cr_table=cr_table, margin_table=margin_table,
-        hist_table=hist_table, partial_year_note=partial_year_note,
+        hist_table=hist_table, yearly_note=yearly_note, yearly_file=Path(a.yearly).name,
         spread_table=spread_table, qh_months=sum(mo >= QUARTER_HOUR_START for mo in months), n_recent=len(months),
         full_table=full_table, liq_file=Path(a.liquidity).name, liq_table=liq_table,
         contract_years=f"{CONTRACT_YEARS[0]}–{CONTRACT_YEARS[-1]}", ev_table=ev_table,
@@ -261,7 +272,7 @@ def build(a) -> str:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    for k in ["monthly", "vs-se3", "verdicts", "previous", "previous-vs-se3", "screen", "liquidity", "out"]:
+    for k in ["monthly", "yearly", "vs-se3", "verdicts", "previous", "previous-vs-se3", "screen", "liquidity", "out"]:
         ap.add_argument(f"--{k}", required=True)
     ap.add_argument("--notes", help="Markdown with this run's hand-written notes and questions")
     ap.add_argument("--date", default=dt.date.today().strftime("%d %b %Y"))

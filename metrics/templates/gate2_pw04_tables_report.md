@@ -3,7 +3,7 @@
 From: Coding & Data · To: Methodology & Validation · Date: ${date}  
 Rules: `docs/methods/gate2-gate4-rules-pw04-draft.md` (PW04-MV-01 draft), applied unchanged, including every **[choice]** value  
 Data: ${n_zones} zones, every complete month ${first} to ${last}  
-Code: `metrics/gate2_monthly.py` (MV's reference implementation, not modified) and `metrics/gate2_pw04_tables.py` (this layout). Run notes, checks and questions: section 8.
+Code: `metrics/gate2_monthly.py` (MV's reference implementation; rule values read from `config/thresholds_pw04.csv`, unchanged) and `metrics/gate2_pw04_tables.py` (this layout). Run notes, checks and questions: section 8.
 
 **Windows.** Recent = latest 12 complete months (**${rec_first} to ${rec_last}**, at least 9 valid). Historical = every complete month since ${first} (at least 48 valid). Benchmark SE3. Crisis switch: every result is shown with 2022 included and excluded.
 
@@ -35,13 +35,13 @@ Margin against SE3, same month (%):
 
 ${margin_table}
 
-## 3. Capture rate, historical window: mean of the valid months per year
+## 3. Capture rate by year, over all the year's hours (reported, not scored)
 
-A summary of the monthly values for reading. The score uses the months, not these means.
+Each value is computed over all the hours of the year with both a price and onshore wind, with the monthly rules applied to the year: at least 98% of the year's hours, and no value if |mean price| < 5 EUR/MWh. It is not the mean of the monthly values, so a year missing one month of data is ND here even when its other months have values. The Gate 2 score uses the months. File: `${yearly_file}`.
 
 ${hist_table}
 
-(n) = number of valid months when not a full year.${partial_year_note}
+${yearly_note}
 
 ## 4. Battery 4-hour spread: monthly, recent window (EUR/MWh)
 
