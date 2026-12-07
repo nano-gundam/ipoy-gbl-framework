@@ -9,7 +9,7 @@ from string import Template
 import numpy as np
 import pandas as pd
 
-from metrics.gate2_monthly import CRISIS_YEAR, TREND_FLAG_PTS_PER_YEAR, margins
+from metrics.gate2_monthly import CRISIS_YEAR, TREND_FLAG_PTS_PER_YEAR, below_trend_flag, margins
 from metrics.gate2_verdict import CONTRACT_YEARS, MIN_CONTRACT_YEARS, backtest_returns
 
 REPORT_TEMPLATE = Path(__file__).with_name("templates") / "gate2_pw04_tables_report.md"
@@ -43,7 +43,7 @@ def get(comp, zone, ind, window, crisis):
 
 
 def trend_cell(t):
-    return num(t, 1, True) + (" flag" if t < TREND_FLAG_PTS_PER_YEAR else "")
+    return num(t, 1, True) + (" flag" if below_trend_flag(t) else "")
 
 
 def backtest_ev(screen: pd.DataFrame, zones: list[str]) -> pd.DataFrame:
@@ -143,7 +143,7 @@ def build(a) -> str:
                          "no row" if new is None else trend_cell(new.own_trend_pts_per_year)])
             continue
         t_old, t_new = old.own_trend_pts_per_year, new.own_trend_pts_per_year
-        f_old, f_new = t_old < TREND_FLAG_PTS_PER_YEAR, t_new < TREND_FLAG_PTS_PER_YEAR
+        f_old, f_new = below_trend_flag(t_old), below_trend_flag(t_new)
         if f_old != f_new:
             flags_changed.append(f"{z} {'gains' if f_new else 'loses'}")
         if f_old != f_new or abs(t_new - t_old) >= 0.5 or pd.isna(t_old) != pd.isna(t_new):

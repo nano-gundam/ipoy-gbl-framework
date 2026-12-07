@@ -56,6 +56,10 @@ COND_SHARE = _T["conditional_share"]
 TREND_FLAG_PTS_PER_YEAR = _T["trend_flag"]
 MANDATORY = _T["mandatory_indicators"]
 
+# Technical, not a rule: a margin of exactly -2 % computes as -2.0000000000000018, so the
+# cut-offs are compared with this allowance to keep "exactly at the cut-off" on the right side.
+FLOAT_GUARD = 1e-9
+
 INDICATORS = {
     # name: (column, margin function, tolerance, mandatory)
     "capture_rate": ("capture_rate_wind_onshore", "points", TOL_CR_PTS, "capture_rate" in MANDATORY),
@@ -181,7 +185,7 @@ def summarise(marg: pd.DataFrame, tol: float, min_months: int) -> dict:
     n = len(marg)
     v = marg["margin_pct"]
     better, worse = v[v > 0], v[v < 0]
-    at_least = (v >= -tol).mean() if n else np.nan
+    at_least = (v >= -tol - FLOAT_GUARD).mean() if n else np.nan
     if n < min_months:
         score = "ND"
     elif at_least >= PASS_SHARE:
@@ -199,6 +203,11 @@ def summarise(marg: pd.DataFrame, tol: float, min_months: int) -> dict:
         "mean_margin_pct": float(v.mean()) if n else np.nan,
         "score": score,
     }
+
+
+def below_trend_flag(trend):
+    """True where a zone's own trend is below the flag cut-off (exactly at it: no flag)."""
+    return trend < TREND_FLAG_PTS_PER_YEAR - FLOAT_GUARD
 
 
 def own_trend(monthly: pd.DataFrame, crisis_off: bool) -> pd.Series:
@@ -240,7 +249,7 @@ def compare(monthly: pd.DataFrame) -> pd.DataFrame:
         own[r.crisis_2022].get(r.zone, np.nan)
         if (r.indicator == "capture_rate" and r.window == "historical") else np.nan
         for r in out.itertuples()]
-    out["flag_falling_trend"] = out["own_trend_pts_per_year"] < TREND_FLAG_PTS_PER_YEAR
+    out["flag_falling_trend"] = below_trend_flag(out["own_trend_pts_per_year"])
     return out
 
 
