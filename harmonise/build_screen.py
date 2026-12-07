@@ -2,6 +2,8 @@
 
     python -m harmonise.build_screen                 # the 13 screen zones, 2019-2025
     python -m harmonise.build_screen --zones SE3 NL  # a subset
+    python -m harmonise.build_screen --last-year 2026 --out data/processed/entsoe_2026
+        # add a newer (possibly partial) year; a separate --out keeps the locked 2019-2025 files untouched
 
 For every screen zone it writes, under ``data/processed/entsoe/``:
 
@@ -250,27 +252,32 @@ def coverage(hourly: pd.DataFrame) -> pd.DataFrame:
 
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> None:
+    global YEARS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--zones", nargs="*", default=SCREEN_ZONES)
+    parser.add_argument("--last-year", type=int, default=YEARS[-1])
+    parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
     zones = [resolve_zone(z) for z in args.zones]
+    YEARS = range(YEARS[0], args.last_year + 1)
+    out = args.out
 
-    (OUT / "hourly").mkdir(parents=True, exist_ok=True)
-    (OUT / "native_prices").mkdir(parents=True, exist_ok=True)
+    (out / "hourly").mkdir(parents=True, exist_ok=True)
+    (out / "native_prices").mkdir(parents=True, exist_ok=True)
 
     log = run_data_tests(zones)
-    log.to_csv(OUT / "data_test_log.csv", index=False)
+    log.to_csv(out / "data_test_log.csv", index=False)
     print(f"data tests: {len(log)} findings ({(log.level == 'error').sum()} errors)")
 
     cov = []
     for zone in zones:
         hourly = build_hourly(zone)
-        hourly.to_parquet(OUT / "hourly" / f"{zone}.parquet")
-        build_native_prices(zone).to_parquet(OUT / "native_prices" / f"{zone}.parquet")
+        hourly.to_parquet(out / "hourly" / f"{zone}.parquet")
+        build_native_prices(zone).to_parquet(out / "native_prices" / f"{zone}.parquet")
         cov.append(coverage(hourly))
         print(f"{zone}: done")
     cov = pd.concat(cov, ignore_index=True)
-    cov.to_csv(OUT / "coverage.csv", index=False)
+    cov.to_csv(out / "coverage.csv", index=False)
     print(f"coverage: {(~cov.valid_year).sum()} of {len(cov)} zone-series-years below 98 %  ({date.today()})")
 
 
