@@ -328,8 +328,11 @@ with tab_liq:
     st.table(t)
     source(f"`{lv_file.name}`", "EEX and Euronext exchange-cleared volume")
     with st.expander("Data table"):
-        st.dataframe(bars[["source", "futures_area", "maturity_type", "total_mwh", "days_traded", "trade_dates"]],
-                     hide_index=True, width="stretch")
+        cols = ["source", "futures_area", "maturity_type", "total_mwh", "days_traded", "trade_dates"]
+        st.dataframe(bars[cols + ["max_trades"] if with_eu else cols], hide_index=True, width="stretch")
+        if with_eu:
+            st.caption("max_trades: lots traded. Each trade is at least one lot, so there were at most this many "
+                       "trades. Neither exchange publishes trade counts for free.")
 
 # ---- Thresholds ------------------------------------------------------------ #
 with tab_thr:

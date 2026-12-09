@@ -1,6 +1,6 @@
 # Futures liquidity for Gate 4 (PW04-CD-01, Part B)
 
-Built on 2026-12-09 22:30 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
+Built on 2026-12-09 22:39 UTC from `power_futures.sqlite` (table version futures-liquidity-0.2).
 EEX trade dates: 2026-08-06 to 2026-11-27, 82 days.
 
 Files:
@@ -10,8 +10,10 @@ Files:
 - `futures_liquidity_euronext_lots_2026-11-27.csv`: Euronext, in lots, with the total volume also in MWh
 - `futures_liquidity_coverage_2026-11-27.csv`: coverage and the screen-market to futures-area map
 - `futures_liquidity_verdicts_2026-11-27.csv`: Gate 4 liquidity scores and verdicts (PW04-MV-01 draft rule)
-- `futures_liquidity_common_dates_2026-11-27.csv`: Base volume in MWh per market and exchange over the trade dates both
-  exchanges have, so EEX and Euronext totals cover the same days (for the dashboard)
+- `futures_liquidity_common_dates_2026-11-27.csv`: Base volume per market and exchange over the trade dates both
+  exchanges have, so EEX and Euronext totals cover the same days. `max_trades` is the lots
+  traded: each trade is at least one lot, so there were at most this many trades. Neither
+  exchange publishes trade counts for free.
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's

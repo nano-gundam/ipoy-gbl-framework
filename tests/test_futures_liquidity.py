@@ -308,3 +308,12 @@ def test_real_archive():
     assert (se3.ratio_to_se3_zonal == 1.0).all()
     assert (main.volume_zero_rows >= 0).all()
     assert len(res["coverage"]) == 14
+
+
+def test_max_trades_counts_lots_on_the_dates_both_exchanges_have(tmp_path):
+    rows = replace(base_rows(), "DE", {SEP[0]: 3 * 8760.0, SEP[1]: 5 * 8760.0, OCT[0]: 1e9})
+    rows += [eu_row(d, "SE3", 2.0) for d in SEP[:2]]
+    t = build(make_archive(tmp_path, rows))["common_dates"].set_index(["futures_area", "source"])
+    assert t.loc[("DE", "EEX"), "max_trades"] == 8          # 3 + 5 lots of Cal-2027; 1 Oct not shared
+    assert t.loc[("SE3", "EURONEXT"), "max_trades"] == 4
+    assert t.loc[("SE3", "EEX"), "trade_dates"] == 2

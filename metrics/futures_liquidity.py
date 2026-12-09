@@ -230,18 +230,35 @@ def lots_table(eu: pd.DataFrame) -> pd.DataFrame:
 
 
 COMMON_DATES_COLUMNS = ["futures_area", "source", "product", "maturity_type", "period_first_date",
-                        "period_last_date", "trade_dates", "days_traded", "total_mwh"]
+                        "period_last_date", "trade_dates", "days_traded", "total_mwh", "max_trades"]
 
 
-def common_dates_table(day: pd.DataFrame) -> pd.DataFrame:
-    """Base volume in MWh per area, exchange and scored maturity over the trade dates both
-    exchanges have, so EEX and Euronext totals cover the same days. ``day`` from ``scored_daily``."""
+def lots_traded(eex: pd.DataFrame, eu: pd.DataFrame) -> pd.DataFrame:
+    """Lots traded per area, exchange, scored maturity and trade date, Base. Every trade is at
+    least one lot (1 MW over the delivery period on both exchanges), so this is the most trades
+    there could have been. EEX lots = MWh / hours in the delivery period."""
+    eex = eex[(eex["product"] == MAIN_PRODUCT) & eex["maturity_type"].isin(MATURITIES)]
+    eu = eu[(eu["product"] == MAIN_PRODUCT) & eu["maturity_type"].isin(MATURITIES)]
+    hours = pd.Series([delivery_hours(m, l) for m, l in zip(eex["maturity_type"], eex["delivery_label"])],
+                      index=eex.index, dtype=float)
+    both = pd.concat([eex.assign(lots=eex["volume_mwh"] / hours), eu.assign(lots=eu["volume_lots"])])
+    return both.groupby(["futures_area", "source", "maturity_type", "trade_date"], as_index=False)["lots"].sum()
+
+
+def common_dates_table(day: pd.DataFrame, lots: pd.DataFrame) -> pd.DataFrame:
+    """Base volume per area, exchange and scored maturity over the trade dates both exchanges
+    have, so EEX and Euronext totals cover the same days: in MWh, and in lots as ``max_trades``
+    (no source publishes trade counts). ``day`` from ``scored_daily``, ``lots`` from ``lots_traded``."""
     dates = set(day.loc[day["source"] == "EEX", "trade_date"]) & set(day.loc[day["source"] == "EURONEXT", "trade_date"])
     d = day[day["trade_date"].isin(dates)]
-    t = d.groupby(["futures_area", "source", "product", "maturity_type"], as_index=False).agg(
+    keys = ["futures_area", "source", "maturity_type"]
+    d = d.merge(lots, on=keys + ["trade_date"], how="left", validate="one_to_one")
+    t = d.groupby(keys[:2] + ["product", "maturity_type"], as_index=False).agg(
         period_first_date=("trade_date", "min"), period_last_date=("trade_date", "max"),
-        trade_dates=("trade_date", "nunique"), days_traded=("traded", "sum"), total_mwh=("volume", "sum"))
+        trade_dates=("trade_date", "nunique"), days_traded=("traded", "sum"), total_mwh=("volume", "sum"),
+        max_trades=("lots", "sum"))
     t["total_mwh"] = t["total_mwh"].round(1)
+    t["max_trades"] = t["max_trades"].round(0).astype(int)
     order = {m: i for i, m in enumerate(ALL_MATURITIES)}
     t = t.sort_values(["source", "futures_area", "maturity_type"],
                       key=lambda s: s.map(order) if s.name == "maturity_type" else s)
@@ -415,7 +432,7 @@ def build(archive: Path, euronext_dir: Path | None = None) -> dict:
     coverage = coverage_table(pd.concat([eex, eu], ignore_index=True), runs,
                               sorted(eex["trade_date"].unique()))
     return {"main": main, "peak": peak, "lots": lots_table(eu), "coverage": coverage,
-            "verdicts": verdict_table(day), "common_dates": common_dates_table(day),
+            "verdicts": verdict_table(day), "common_dates": common_dates_table(day, lots_traded(eex, eu)),
             "data_date": data_date, "eu_loaded": eu_loaded}
 
 
