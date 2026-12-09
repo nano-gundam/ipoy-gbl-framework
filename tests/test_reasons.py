@@ -74,3 +74,9 @@ def test_rerun_check_allows_rounding_noise_only():
     assert differences(old, old.assign(zone="NL")) != []
     assert differences(old, old.assign(reason="x"), ["reason"]) == []
     assert differences(old, old.assign(reason="x")) != []                        # column not expected
+
+
+def test_rerun_check_reads_two_empty_text_cells_as_equal():
+    old = pd.DataFrame({"zone": ["SE3", "NL"], "notes": ["also on Euronext", None]})
+    assert differences(old, old.copy()) == []
+    assert differences(old, old.assign(notes=["also on Euronext", "x"])) != []

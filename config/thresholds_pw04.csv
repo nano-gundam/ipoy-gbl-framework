@@ -17,3 +17,4 @@ gate2,mandatory_indicators,capture_rate,list,working,Methodology,rules-pw04 §1.
 gate4,pass_ratio,1.0,ratio,working,Methodology,rules-pw04 §3.2,Score 2 if the volume is at least this multiple of the SE3 volume
 gate4,conditional_ratio,0.5,ratio,working,Methodology,rules-pw04 §3.2,Score 1 if the volume is at least this multiple of the SE3 volume; score 0 below
 gate4,scored_products,Month;Quarter;Year,list,working,Methodology,rules-pw04 §3.1,Futures products that are scored
+gate4,euronext_lot_mw,1,MW,working,Coding & Data,Euronext Nordic power futures specification (29 Aug 2025),"Size of one Euronext lot: MWh = lots x this x hours in the delivery period (CET/CEST)"

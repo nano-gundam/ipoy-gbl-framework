@@ -1,10 +1,10 @@
 zone,futures_area,role,source,other_sources,has_futures_in_source,products_listed,maturities_listed,first_trade_date,last_trade_date,trade_dates,missing_dates,missing_date_list,contract_dip_dates,run_log_from,uncovered_problem_runs,notes
-SE3,SE3,screen,EEX,EURONEXT,True,Base,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,"also on Euronext (lots, separate table); never added to EEX"
+SE3,SE3,screen,EEX,EURONEXT,True,Base,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,also on Euronext (separate table and reference); never added to EEX
 NL,NL,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,
 DE-LU,DE,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,DE futures = DE-LU zone (label mapping only)
 ES,ES,screen,EEX,,True,Base;PeakMo-Su,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,
 PL,PL,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,
-LT,LT,screen,EURONEXT,,True,Base,Month;Quarter;Year,2026-09-18,2026-11-27,46,5,2026-09-23;2026-09-24;2026-09-29;2026-09-30;2026-10-01,2026-09-21;2026-09-25;2026-10-05;2026-10-08,2026-09-19,,"Euronext EPAD only; volume in lots, not in MWh (separate table)"
+LT,LT,screen,EURONEXT,,True,Base,Month;Quarter;Year,2026-09-18,2026-11-27,46,5,2026-09-23;2026-09-24;2026-09-29;2026-09-30;2026-10-01,2026-09-21;2026-09-25;2026-10-05;2026-10-08,2026-09-19,,Euronext EPAD only; lots converted to MWh for the verdicts
 IT-NORD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-CNOR,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-CSUD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
@@ -12,4 +12,4 @@ IT-SUD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82
 IT-CALA,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-SICI,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
 IT-SARD,IT,screen,EEX,,True,Base;Peak,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,one EEX IT futures market shared by the seven Italian zones
-NORDIC,NORDIC,reference,EEX,EURONEXT,True,Base,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,"also on Euronext (lots, separate table); never added to EEX; Nordic system price (SE3 reference, not a screen market)"
+NORDIC,NORDIC,reference,EEX,EURONEXT,True,Base,Month;Quarter;Year,2026-08-06,2026-11-27,82,0,,,2026-09-19,,"also on Euronext (separate table and reference); never added to EEX; Nordic system price (SE3 reference, not a screen market)"

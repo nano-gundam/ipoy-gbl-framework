@@ -7,7 +7,7 @@ Files:
 
 - `${main_file}`: EEX Base, in MWh, with the ratios to SE3
 - `${peak_file}`: EEX Peak and PeakMo-Su, in MWh
-- `${lots_file}`: Euronext, in lots
+- `${lots_file}`: Euronext, in lots, with the total volume also in MWh
 - `${coverage_file}`: coverage and the screen-market to futures-area map
 - `${verdict_file}`: Gate 4 liquidity scores and verdicts (PW04-MV-01 draft rule)
 
@@ -28,12 +28,22 @@ ${headline}
 
 ${verdicts}
 
-Each product's whole-window ratio to SE3 scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below). **FAIL** if Year
-and Quarter both score 0, **PASS** if all three score 2, otherwise **CONDITIONAL**. A product the
-area does not list on EEX counts as 0; an area with no EEX futures is ND, never FAIL. The rule is
-applied once against each SE3 reference until the reference is chosen (question 1). The draft rule
-reads a two-month window; this table reads the whole archive window (question 2). LT is ND until
-Euronext lots are converted to MWh (question 5).
+Each product's whole-window ratio to the reference scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below).
+**FAIL** if Year and Quarter both score 0, **PASS** if all three score 2, otherwise
+**CONDITIONAL**. The rule is applied once against each of four SE3 references, never combined,
+until the reference is chosen (question 1): `SE3` (EEX SE3 zonal), `NORDIC` (EEX Nordic system),
+`EURONEXT_SE3` (Euronext SE3 EPAD) and `EURONEXT_NORDIC` (Euronext Nordic system).
+
+- **One exchange per ratio.** A market's volume comes from the reference's exchange when the
+  market trades there, otherwise from the exchange that lists it (`volume_source`). Volumes of
+  the two exchanges are never added.
+- **Same trade dates.** Each ratio reads only the trade dates both sides have. Against a Euronext
+  reference, EEX volumes count only on dates with a final Euronext reading.
+- **Euronext in MWh.** Lots × ${lot_mw} MW × hours in the delivery period (CET/CEST, so a month
+  with the March clock change has one hour less). The lot size is `euronext_lot_mw` in
+  `config/thresholds_pw04.csv` (question 5).
+- A product the area does not list counts as 0; an area with no futures is ND, never FAIL.
+  The draft rule reads a two-month window; this table reads the whole archive window (question 2).
 
 ## Euronext, in lots: Base, whole window, Day / Week / Month / Quarter / Year
 
@@ -41,9 +51,8 @@ Trade dates ${eu_first} to ${eu_last} (${eu_days} with a final reading). LT trad
 
 ${lots_headline}
 
-Lots are not MWh, so this table is not compared with the EEX table until the conversion is set
-(question 5). The Nordic row is the system contract; the SE3 and LT rows are their EPAD
-contracts. `–`: not listed.
+The CSV also gives `total_mwh`, the lots converted to MWh as in the verdicts. The Nordic row is
+the system contract; the SE3 and LT rows are their EPAD contracts. `–`: not listed.
 
 ## Read this before using the numbers
 
@@ -57,7 +66,7 @@ contracts. `–`: not listed.
   with a zero. Totals read that as no trade; `volume_null_rows` counts those rows.
 - **Italy is one futures market.** EEX `IT` serves all seven Italian zones; it appears once.
 - **Venues are never added.** SE3 and the Nordic system also trade on Euronext. Those volumes
-  are in lots, not MWh, and are kept apart from EEX.
+  are kept apart from EEX: each ratio reads one exchange only.
 - **The collector's run log starts ${run_log}.** Earlier trade dates were backfilled in one run,
   so a partial collection before then could not be detected. Euronext snapshots not yet loaded
   into the archive have no run log; their coverage is judged from the readings alone.
@@ -68,7 +77,7 @@ Screen market to futures area:
 
 ${mapping}
 
-- Markets read from Euronext only (lots table only): ${euronext}.
+- Markets read from Euronext only (lots table and verdicts): ${euronext}.
 - Markets with no futures in any source: ${no_futures}.
 - Trade dates missing for a market: ${gaps}.
 - Collector runs that did not end `ok` and were not re-collected: ${problems}.
@@ -95,9 +104,9 @@ Decisions taken for this delivery, open to revision by Methodology:
 - **Period:** each calendar month of trade dates, plus the whole window.
 - **Two daily averages:** over every trade date of the period, and over the trade dates with
   any volume, with the share of trade dates with volume beside them.
-- **SE3 twice, never summed:** the EEX SE3 zonal contract and the EEX Nordic system contract.
-  Each market gets a ratio to both, over the trade dates both have. A ratio is left empty when
-  SE3 traded nothing in the period.
+- **SE3 twice in the main table, never summed:** the EEX SE3 zonal contract and the EEX Nordic
+  system contract. Each market gets a ratio to both, over the trade dates both have. A ratio is
+  left empty when SE3 traded nothing in the period. The verdicts add the two Euronext references.
 - **Products:** Base in the main table; Peak and PeakMo-Su in a second table without ratios.
   Month, Quarter and Year are separate rows (`maturity_type`), never mixed.
 - **Two views:** all contracts each area lists, and only the delivery periods every area lists
@@ -117,12 +126,14 @@ Decisions taken for this delivery, open to revision by Methodology:
   times after the cutoff keeps the latest stamp, since volume still grows after 15:00
   (working rule). Expected trade dates are the EEX trade dates, so a day with no final
   Euronext reading shows as missing.
-- **Euronext units:** volume and open interest stay in lots (question 5).
+- **Euronext units:** the lots table stays in lots, with `total_mwh` beside it; the verdicts
+  read MWh (question 5).
 
 ## Questions for Flower and Methodology
 
 1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
-   contract, or the Euronext system contract plus the SE3 EPAD. All are shown; none is chosen.
+   contract, the Euronext SE3 EPAD or the Euronext Nordic system contract. All four are scored;
+   none is chosen.
    The venue matters: the Euronext SE3 EPAD traded on ${se3_eu_share} of trade dates
    (Month / Quarter / Year, from ${eu_first}), the EEX SE3 zonal contract on ${se3_eex_share}
    (from ${first}). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
@@ -133,9 +144,9 @@ Decisions taken for this delivery, open to revision by Methodology:
 4. **SE3 zonal is too thin to be a stable yardstick.** Most monthly ratios to it are empty and the
    rest swing widely. Should the rule read the whole-window ratio only, or use the Nordic system
    contract as the yardstick?
-5. **Euronext lots to MWh.** Euronext publishes volume and open interest in lots. Converting needs
-   the lot size (MW) times the hours in the delivery period. Until that is set, LT cannot be
-   compared with the EEX markets in MWh.
+5. **Euronext lots to MWh.** Euronext publishes volume and open interest in lots. The working
+   lot size is ${lot_mw} MW per delivery hour, from the Euronext specification of 29 Aug 2025.
+   Is that still the current specification?
 6. **All listed contracts or common delivery periods?** DE lists 28 months ahead, SE3 and PL 10.
    Both views are given.
 7. **Does one Italian futures market score the same for all seven Italian zones?**
@@ -166,7 +177,9 @@ Decisions taken for this delivery, open to revision by Methodology:
 | `rows`, `volume_null_rows`, `volume_zero_rows`                    | Contract-day rows; those with no volume reported; those reported as zero                                       |
 | `avg_open_interest_mwh`, `last_open_interest_mwh`, `oi_null_rows` | Open positions: daily total averaged over the period, the total on its last trade date, rows without a value   |
 
-In the Euronext table the same columns end in `_lots` instead of `_mwh`.
+In the Euronext table the same columns end in `_lots` instead of `_mwh`; `total_mwh` is the
+total converted to MWh. The verdict table's `volume_source` is the exchange the market's volume
+is read from against that reference.
 
 The coverage table has one row per screen market (and the Nordic reference): the futures area it
 reads, the source, first and last trade date, missing dates, dates where the area listed fewer

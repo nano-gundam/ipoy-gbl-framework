@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 from string import Template
 
 import pandas as pd
 
+from harmonise.clock import MARKET_TZ
 from metrics import thresholds
 from metrics.forward_prices import _connect, is_final_euronext, problem_runs
 
@@ -29,12 +32,15 @@ FUTURES_AREA_OF = {
 }
 REFERENCE_AREAS = {"NORDIC": "Nordic system price (SE3 reference, not a screen market)"}
 SE3_REFERENCES = {"ratio_to_se3_zonal": "SE3", "ratio_to_nordic_system": "NORDIC"}
+# Every SE3 reference the verdict is given against: (exchange, futures area). Never combined.
+VERDICT_REFERENCES = {"SE3": ("EEX", "SE3"), "NORDIC": ("EEX", "NORDIC"),
+                      "EURONEXT_SE3": ("EURONEXT", "SE3"), "EURONEXT_NORDIC": ("EURONEXT", "NORDIC")}
 EEX_AREAS = ("SE3", "NORDIC", "NL", "DE", "ES", "IT", "PL")
 EURONEXT_ONLY_AREAS = ("LT",)
 EURONEXT_AREAS = ("NORDIC", "SE3", "LT")
 MAIN_PRODUCT = "Base"
 # Rule values: config/thresholds_pw04.csv (meaning, status and source of each are there)
-_T = thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products"])
+_T = thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products", "euronext_lot_mw"])
 MATURITIES = _T["scored_products"]
 EURONEXT_MATURITIES = ("Day", "Week", "Month", "Quarter", "Year")
 ALL_MATURITIES = ("Day", "Weekend", "Week", "Month", "Quarter", "Season", "Year")
@@ -56,7 +62,10 @@ COLUMNS = [
 ]
 PEAK_COLUMNS = [c for c in COLUMNS if not c.startswith("ratio_")]
 PASS_RATIO, COND_RATIO = _T["pass_ratio"], _T["conditional_ratio"]
+LOT_MW = _T["euronext_lot_mw"]
 LOTS_COLUMNS = [c.replace("_mwh", "_lots") for c in PEAK_COLUMNS]
+LOTS_COLUMNS.insert(LOTS_COLUMNS.index("total_lots") + 1, "total_mwh")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def read_archive(archive: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -91,6 +100,40 @@ def euronext_final(eu: pd.DataFrame, last_date: str) -> pd.DataFrame:
     order = eu.assign(_s=eu["source_timestamp"].fillna(""), _r=eu["retrieved_at_utc"].fillna(""))
     return (order.sort_values(["_s", "_r"]).drop_duplicates(CONTRACT, keep="last")
             .drop(columns=["_s", "_r"]).reset_index(drop=True))
+
+
+@lru_cache(maxsize=None)
+def delivery_hours(maturity: str, label: str) -> int:
+    """Hours in a contract's delivery period on the exchange clock (CET/CEST), so a period with
+    the March clock change is one hour short and one with the October change one hour long.
+    Labels: Day ``2026-09-19``, Week ``W38-2026`` (ISO week), Month ``Dec-2026``,
+    Quarter ``Q1-2027``, Year ``Cal-2027``. Any other label stops the run."""
+    pattern = {"Day": r"(\d{4})-(\d{2})-(\d{2})", "Week": r"W(\d{2})-(\d{4})",
+               "Month": "(" + "|".join(MONTHS) + r")-(\d{4})", "Quarter": r"Q([1-4])-(\d{4})",
+               "Year": r"Cal-(\d{4})"}.get(maturity)
+    m = re.fullmatch(pattern, label) if pattern else None
+    if not m:
+        raise ValueError(f"cannot read the delivery period of {maturity} {label!r}")
+    g = m.groups()
+    if maturity == "Day":
+        start, step = pd.Timestamp(label), pd.DateOffset(days=1)
+    elif maturity == "Week":
+        start, step = pd.Timestamp(dt.date.fromisocalendar(int(g[1]), int(g[0]), 1)), pd.DateOffset(days=7)
+    elif maturity == "Month":
+        start, step = pd.Timestamp(int(g[1]), MONTHS.index(g[0]) + 1, 1), pd.DateOffset(months=1)
+    elif maturity == "Quarter":
+        start, step = pd.Timestamp(int(g[1]), 3 * int(g[0]) - 2, 1), pd.DateOffset(months=3)
+    else:
+        start, step = pd.Timestamp(int(g[0]), 1, 1), pd.DateOffset(years=1)
+    span = (start + step).tz_localize(MARKET_TZ) - start.tz_localize(MARKET_TZ)
+    return int(span / pd.Timedelta(hours=1))
+
+
+def euronext_mwh(eu: pd.DataFrame) -> pd.DataFrame:
+    """Fill the Euronext MWh columns: lots x lot size (MW) x hours in the delivery period."""
+    hours = [delivery_hours(m, l) for m, l in zip(eu["maturity_type"], eu["delivery_label"])]
+    mwh = pd.Series(hours, index=eu.index, dtype=float) * LOT_MW
+    return eu.assign(volume_mwh=eu["volume_lots"] * mwh, open_interest_mwh=eu["open_interest_lots"] * mwh)
 
 
 def in_unit(frame: pd.DataFrame, unit: str) -> pd.DataFrame:
@@ -176,10 +219,14 @@ def liquidity_tables(eex: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def lots_table(eu: pd.DataFrame) -> pd.DataFrame:
-    """Euronext final readings in lots, all listed, no ratios."""
-    lots = in_unit(eu[eu["maturity_type"].isin(EURONEXT_MATURITIES)], "lots").assign(view="all_listed")
+    """Euronext final readings in lots, all listed, no ratios; total volume also in MWh."""
+    eu = eu[eu["maturity_type"].isin(EURONEXT_MATURITIES)].assign(view="all_listed")
+    lots, mwh = in_unit(eu, "lots"), in_unit(eu, "mwh")
     t = _finish(period_table(daily(lots), lots), PEAK_COLUMNS)
-    return t.rename(columns=dict(zip(PEAK_COLUMNS, LOTS_COLUMNS)))
+    m = _finish(period_table(daily(mwh), mwh), PEAK_COLUMNS)
+    t = t.rename(columns={c: c.replace("_mwh", "_lots") for c in PEAK_COLUMNS})
+    t["total_mwh"] = m["total_mwh"]
+    return t[LOTS_COLUMNS]
 
 
 def _finish(t: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
@@ -210,7 +257,8 @@ def market_verdict(scores: dict[str, str]) -> str:
     return "PASS" if all(scores.get(m) == "2" for m in MATURITIES) else "CONDITIONAL"
 
 
-REFERENCE_LABELS = {"SE3": "SE3 zonal", "NORDIC": "Nordic system"}
+REFERENCE_LABELS = {"SE3": "SE3 zonal", "NORDIC": "Nordic system",
+                    "EURONEXT_SE3": "Euronext SE3 EPAD", "EURONEXT_NORDIC": "Euronext Nordic system"}
 
 
 def liquidity_reason(ratios: dict, scores: dict, verdict: str, reference: str) -> str:
@@ -235,18 +283,45 @@ def liquidity_reason(ratios: dict, scores: dict, verdict: str, reference: str) -
     return "; ".join(causes)
 
 
-def verdict_table(main: pd.DataFrame) -> pd.DataFrame:
+def scored_daily(eex: pd.DataFrame, eu: pd.DataFrame) -> pd.DataFrame:
+    """Daily Base volume in MWh per area, exchange and scored maturity, all listed contracts."""
+    both = pd.concat([eex, eu], ignore_index=True)
+    both = both[(both["product"] == MAIN_PRODUCT) & both["maturity_type"].isin(MATURITIES)]
+    return daily(in_unit(both, "mwh").assign(view="all_listed"))
+
+
+def volume_source(area: str, ref_source: str, day: pd.DataFrame) -> str:
+    """The exchange an area's volume is read from against a reference: the reference's own
+    exchange when the area trades there, otherwise the exchange that lists it. Never both."""
+    listed = set(day.loc[day["futures_area"] == area, "source"])
+    return ref_source if ref_source in listed or not listed else min(listed)
+
+
+def window_ratios(area: pd.DataFrame, ref: pd.DataFrame) -> dict[str, float]:
+    """Per scored maturity: the area's total volume / the reference's, over the trade dates both
+    have rows. A maturity the area does not list is 0; an area with no rows at all is ND (empty).
+    Empty also where the reference traded nothing on those dates (the ratio is undefined)."""
+    keys = ["maturity_type", "trade_date"]
+    m = area.merge(ref[keys + ["volume"]], on=keys, suffixes=("", "_ref"), how="inner")
+    s = m.groupby("maturity_type")[["volume", "volume_ref"]].sum()
+    ratio = (s["volume"] / s["volume_ref"].where(s["volume_ref"] > 0)).round(4)
+    listed = set(area["maturity_type"])
+    return {m: ratio.get(m, float("nan")) if m in listed else 0.0 if listed else float("nan")
+            for m in MATURITIES}
+
+
+def verdict_table(day: pd.DataFrame) -> pd.DataFrame:
     """Gate 4 liquidity verdict per screen futures area, once against each SE3 reference.
-    A maturity the area does not list counts as 0; an area with no EEX rows is ND."""
-    w = main[(main["period"] == WINDOW) & (main["view"] == "all_listed") & (main["role"] == "screen")]
+    ``day`` holds daily volumes in MWh from ``scored_daily``."""
     rows = []
-    for col, ref in SE3_REFERENCES.items():
+    for ref, (ref_source, ref_area) in VERDICT_REFERENCES.items():
+        r = day[(day["futures_area"] == ref_area) & (day["source"] == ref_source)]
         for area in dict.fromkeys(FUTURES_AREA_OF.values()):
-            a = w[w["futures_area"] == area].set_index("maturity_type")[col]
-            ratios = {m: a.get(m, 0.0 if len(a) else float("nan")) for m in MATURITIES}
-            scores = {m: score_ratio(r) for m, r in ratios.items()}
+            src = volume_source(area, ref_source, day)
+            ratios = window_ratios(day[(day["futures_area"] == area) & (day["source"] == src)], r)
+            scores = {m: score_ratio(x) for m, x in ratios.items()}
             verdict = market_verdict(scores)
-            rows.append({"futures_area": area, "reference": ref,
+            rows.append({"futures_area": area, "reference": ref, "volume_source": src,
                          **{f"ratio_{m.lower()}": ratios[m] for m in MATURITIES},
                          **{f"score_{m.lower()}": scores[m] for m in MATURITIES},
                          "gate4_liquidity_verdict": verdict,
@@ -283,9 +358,9 @@ def coverage_table(obs: pd.DataFrame, runs: pd.DataFrame, calendar: list[str]) -
         if zone == "DE-LU":
             notes.append("DE futures = DE-LU zone (label mapping only)")
         if area in EURONEXT_ONLY_AREAS:
-            notes.append("Euronext EPAD only; volume in lots, not in MWh (separate table)")
+            notes.append("Euronext EPAD only; lots converted to MWh for the verdicts")
         if area in ("SE3", "NORDIC") and "EURONEXT" in sources:
-            notes.append("also on Euronext (lots, separate table); never added to EEX")
+            notes.append("also on Euronext (separate table and reference); never added to EEX")
         if area in REFERENCE_AREAS:
             notes.append(REFERENCE_AREAS[area])
         rows.append({
@@ -315,12 +390,12 @@ def build(archive: Path, euronext_dir: Path | None = None) -> dict:
     eu_loaded = eu["trade_date"].max() if len(eu) else "none"
     if euronext_dir:
         eu = pd.concat([eu, read_euronext_csvs(euronext_dir)], ignore_index=True)
-    eu = euronext_final(eu, data_date)
+    eu = euronext_mwh(euronext_final(eu, data_date))
     main, peak = liquidity_tables(eex)
     coverage = coverage_table(pd.concat([eex, eu], ignore_index=True), runs,
                               sorted(eex["trade_date"].unique()))
     return {"main": main, "peak": peak, "lots": lots_table(eu), "coverage": coverage,
-            "verdicts": verdict_table(main),
+            "verdicts": verdict_table(scored_daily(eex, eu)),
             "data_date": data_date, "eu_loaded": eu_loaded}
 
 
@@ -376,7 +451,7 @@ def render_report(res: dict, names: dict[str, str], archive_name: str) -> str:
         first=w["period_first_date"].min(), last=w["period_last_date"].max(),
         n_days=int(w["trade_dates"].max()),
         main_file=names["main"], peak_file=names["peak"], lots_file=names["lots"],
-        coverage_file=names["coverage"], verdict_file=names["verdicts"],
+        coverage_file=names["coverage"], verdict_file=names["verdicts"], lot_mw=LOT_MW,
         verdicts=_md(res["verdicts"].round(3).fillna("")),
         headline=_md(headline(main, HEADLINE_ORDER, MATURITIES, main_cells)),
         lots_headline=_md(headline(lots, EURONEXT_AREAS, EURONEXT_MATURITIES, lots_cells)),

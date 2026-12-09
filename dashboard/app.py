@@ -47,6 +47,8 @@ VERDICT_LABEL = {"PASS": "✅ PASS", "CONDITIONAL": "⚠️ CONDITIONAL", "FAIL"
 AREA_LABEL = {"DE": "DE", "IT": "IT", "ES": "ES", "NL": "NL", "PL": "PL", "SE3": "SE3",
               "LT": "LT", "NORDIC": "Nordic system (reference)"}
 AREA_ORDER = ["DE", "IT", "ES", "NL", "NORDIC", "SE3", "PL", "LT"]
+REFERENCES = {"SE3": "EEX SE3 zonal", "NORDIC": "EEX Nordic system",
+              "EURONEXT_SE3": "Euronext SE3 EPAD", "EURONEXT_NORDIC": "Euronext Nordic system"}
 PRODUCTS = ["Month", "Quarter", "Year"]
 
 
@@ -245,18 +247,21 @@ with tab_ver:
             "Spread, historical", "gate2_verdict": "Verdict", "reason": "Reason"}).set_index("Zone"))
     source(f"`{g2v_file.name}`", "ENTSO-E", "rules: `docs/methods/gate2-gate4-rules-pw04-draft.md`")
 
-    st.subheader("Futures liquidity verdict (Gate 4 deal breaker), against both SE3 references")
+    st.subheader("Futures liquidity verdict (Gate 4 deal breaker), against each SE3 reference")
     thr = read(THRESHOLDS, THRESHOLDS.stat().st_mtime).set_index(["gate", "setting"])["value"]
     st.caption(f"Volume ratio to the reference: score 2 if at least {thr['gate4', 'pass_ratio']}, score 1 if at "
                f"least {thr['gate4', 'conditional_ratio']}, else 0. FAIL if Year and Quarter both score 0. "
-               "Which SE3 reference to use is still open (Methodology decision 1).")
-    left, right = st.columns(2)
-    for box, ref, title in ((left, "SE3", "Against EEX SE3 zonal"), (right, "NORDIC", "Against EEX Nordic system")):
+               "Which SE3 reference to use is still open (Methodology decision 1). The references are never "
+               "combined. A market's volume comes from the reference's exchange when the market trades there, "
+               "otherwise from the exchange that lists it, over the trade dates both have. Euronext lots are "
+               f"converted to MWh: 1 lot = {thr['gate4', 'euronext_lot_mw']} MW in every delivery hour.")
+    boxes = [c for _ in range(2) for c in st.columns(2)]
+    for box, (ref, title) in zip(boxes, REFERENCES.items()):
         r = lv[lv["reference"] == ref].copy()
         r["futures_area"] = r["futures_area"].map(AREA_LABEL)
         r["gate4_liquidity_verdict"] = r["gate4_liquidity_verdict"].map(VERDICT_LABEL)
         with box:
-            st.markdown(f"**{title}**")
+            st.markdown(f"**Against {title}**")
             st.table(r[["futures_area", "gate4_liquidity_verdict", "reason"]].rename(columns={
                 "futures_area": "Market", "gate4_liquidity_verdict": "Verdict", "reason": "Reason"})
                 .set_index("Market"))
@@ -284,19 +289,22 @@ with tab_liq:
     fig.update_yaxes(type="log", tickformat="~s")
     st.plotly_chart(fig, width="stretch")
     if "LT" not in set(w["futures_area"]):
-        st.caption("LT is not shown: it has no EEX futures, and Euronext does not publish volume (ND, not 0).")
+        st.caption("LT is not shown: it has no EEX futures. Its Euronext volume, converted to MWh, is in the "
+                   "ratio table below and in the verdicts.")
     st.info("Exchange-cleared volume is not total liquidity. Much hedging is bilateral (OTC) and shows "
             "in neither exchange. A low number can mean bilateral trading, not an illiquid market.")
 
     st.subheader("Ratio to SE3, by product")
-    t = (w.pivot_table(index="futures_area", columns="maturity_type",
-                       values=["ratio_to_se3_zonal", "ratio_to_nordic_system"])
-         .reindex(areas))
-    t.columns = [f"{p}, vs {'SE3 zonal' if c == 'ratio_to_se3_zonal' else 'Nordic system'}" for c, p in t.columns]
-    t = t[[f"{p}, vs {ref}" for ref in ("SE3 zonal", "Nordic system") for p in PRODUCTS]]
+    label = st.radio("SE3 reference", list(REFERENCES.values()), horizontal=True)
+    ref = next(k for k, v in REFERENCES.items() if v == label)
+    r = lv[lv["reference"] == ref].set_index("futures_area")
+    r = r.reindex([a for a in AREA_ORDER if a in r.index])
+    t = r[[f"ratio_{p.lower()}" for p in PRODUCTS]].map(lambda x: "ND" if pd.isna(x) else f"{x:,.3f}")
+    t.columns = PRODUCTS
+    t["Volume from"] = r["volume_source"].str.title()
     t.index = pd.Index([AREA_LABEL[a] for a in t.index], name="Market")
-    st.table(t.map(lambda x: "ND" if pd.isna(x) else f"{x:,.3f}"))
-    source(f"`{liq_file.name}`", "EEX (exchange-cleared volume)")
+    st.table(t)
+    source(f"`{lv_file.name}`, `{liq_file.name}`", "EEX and Euronext exchange-cleared volume")
     with st.expander("Data table"):
         st.dataframe(w[["futures_area", "maturity_type", "total_mwh", "days_traded", "trade_dates"]],
                      hide_index=True, width="stretch")
