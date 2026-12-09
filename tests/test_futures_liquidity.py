@@ -17,6 +17,7 @@ from metrics.futures_liquidity import (
     LOTS_COLUMNS,
     PEAK_COLUMNS,
     build,
+    delivery_hours,
     main,
 )
 
@@ -219,8 +220,69 @@ def test_lots_table_is_in_lots_without_ratios_and_cut_at_the_eex_last_date(tmp_p
     rows = base_rows() + [eu_row(d, "NORDIC", 10.0) for d in SEP + OCT + ["2026-10-02"]]
     lots = build(make_archive(tmp_path, rows))["lots"]
     assert list(lots.columns) == LOTS_COLUMNS
-    assert not any("mwh" in c or c.startswith("ratio_") for c in lots.columns)
-    assert lots_row(lots, "NORDIC", "window").period_last_date == OCT[0]
+    assert [c for c in lots.columns if "mwh" in c or c.startswith("ratio_")] == ["total_mwh"]
+    nordic = lots_row(lots, "NORDIC", "window")
+    assert nordic.period_last_date == OCT[0]
+    assert nordic.total_mwh == nordic.total_lots * 8760        # Cal-2027: 1 MW x 8760 hours
+
+
+@pytest.mark.parametrize("maturity, label, hours", [
+    ("Month", "Mar-2026", 743),          # March clock change: one hour short
+    ("Month", "Oct-2026", 745),          # October clock change: one hour long
+    ("Month", "Feb-2028", 696),          # leap year
+    ("Month", "Dec-2026", 744),
+    ("Quarter", "Q1-2027", 2159),
+    ("Quarter", "Q4-2026", 2209),
+    ("Year", "Cal-2027", 8760),
+    ("Year", "Cal-2028", 8784),          # leap year
+    ("Week", "W38-2026", 168),
+    ("Week", "W13-2026", 167),           # holds 29 Mar 2026
+    ("Week", "W43-2026", 169),           # holds 25 Oct 2026
+    ("Week", "W53-2026", 168),           # ISO year 2026 has 53 weeks
+    ("Day", "2026-09-19", 24),
+    ("Day", "2026-03-29", 23),
+    ("Day", "2026-10-25", 25),
+])
+def test_delivery_hours_on_the_exchange_clock(maturity, label, hours):
+    assert delivery_hours(maturity, label) == hours
+
+
+@pytest.mark.parametrize("maturity, label", [
+    ("Month", "December-2026"), ("Quarter", "Q5-2026"), ("Season", "Win-2026"), ("Year", "2027"),
+])
+def test_unknown_delivery_label_stops_the_run(maturity, label):
+    with pytest.raises(ValueError, match="delivery period"):
+        delivery_hours(maturity, label)
+
+
+def verdict(res, area, reference):
+    v = res["verdicts"]
+    return v[(v.futures_area == area) & (v.reference == reference)].iloc[0]
+
+
+def test_euronext_references_read_only_the_dates_both_exchanges_have(tmp_path):
+    rows = replace(base_rows(), "DE", {OCT[0]: 1e9})               # outside the Euronext dates
+    rows += [eu_row(d, "SE3", 1.0) for d in SEP[:2]] + [eu_row(SEP[0], "NORDIC", 4.0)]
+    res = build(make_archive(tmp_path, rows))
+    de = verdict(res, "DE", "EURONEXT_SE3")
+    assert de.volume_source == "EEX"
+    assert de.ratio_year == round(2 * 1000.0 / (2 * 8760), 4)      # 2 shared dates, 1 lot = 8760 MWh
+    assert verdict(res, "DE", "EURONEXT_NORDIC").ratio_year == round(1000.0 / (4 * 8760), 4)
+    se3 = verdict(res, "SE3", "EURONEXT_SE3")
+    assert se3.volume_source == "EURONEXT" and se3.ratio_year == 1.0
+    assert verdict(res, "DE", "SE3").ratio_year == round((4 * 1000.0 + 1e9) / 5000.0, 4)  # EEX: all dates
+
+
+def test_lt_gets_a_verdict_from_euronext_mwh_against_every_reference(tmp_path):
+    rows = base_rows() + [eu_row(SEP[0], "LT", 2.0), eu_row(SEP[0], "SE3", 1.0),
+                          eu_row(SEP[0], "NORDIC", 1.0)]
+    res = build(make_archive(tmp_path, rows))
+    for ref, year in (("SE3", 2 * 8760 / 1000.0), ("NORDIC", 2 * 8760 / 1000.0),
+                      ("EURONEXT_SE3", 2.0), ("EURONEXT_NORDIC", 2.0)):
+        lt = verdict(res, "LT", ref)
+        assert lt.volume_source == "EURONEXT"
+        assert lt.ratio_year == year and lt.score_year == "2"
+        assert lt.score_month == "0" and lt.gate4_liquidity_verdict == "CONDITIONAL"   # lists no Month
 
 
 def test_lt_coverage_reads_euronext_against_the_eex_calendar(tmp_path):
@@ -246,3 +308,12 @@ def test_real_archive():
     assert (se3.ratio_to_se3_zonal == 1.0).all()
     assert (main.volume_zero_rows >= 0).all()
     assert len(res["coverage"]) == 14
+
+
+def test_max_trades_counts_lots_on_the_dates_both_exchanges_have(tmp_path):
+    rows = replace(base_rows(), "DE", {SEP[0]: 3 * 8760.0, SEP[1]: 5 * 8760.0, OCT[0]: 1e9})
+    rows += [eu_row(d, "SE3", 2.0) for d in SEP[:2]]
+    t = build(make_archive(tmp_path, rows))["common_dates"].set_index(["futures_area", "source"])
+    assert t.loc[("DE", "EEX"), "max_trades"] == 8          # 3 + 5 lots of Cal-2027; 1 Oct not shared
+    assert t.loc[("SE3", "EURONEXT"), "max_trades"] == 4
+    assert t.loc[("SE3", "EEX"), "trade_dates"] == 2

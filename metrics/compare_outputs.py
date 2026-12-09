@@ -32,7 +32,7 @@ def differences(old: pd.DataFrame, new: pd.DataFrame, new_columns: list[str] = (
         if a.dtype.kind in "fi" and b.dtype.kind in "fi":
             same = np.isclose(a, b, rtol=0, atol=TOLERANCE, equal_nan=True)
         else:
-            same = (a.astype(str) == b.astype(str)).to_numpy()
+            same = ((a.astype(str) == b.astype(str)) | (a.isna() & b.isna())).to_numpy()
         if not same.all():
             out.append(f"column {c}: {int((~same).sum())} rows differ, first at row {int(np.argmin(same))}")
     return out

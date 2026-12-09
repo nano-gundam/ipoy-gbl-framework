@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from metrics.futures_liquidity import WINDOW, market_verdict, score_ratio, verdict_table
+from metrics.futures_liquidity import market_verdict, score_ratio, verdict_table
 from metrics.gate2_monthly import (
     gate2_verdict,
     last_complete_month,
@@ -108,17 +108,16 @@ def test_liquidity_deal_breaker(scores, verdict):
     assert market_verdict(scores) == verdict
 
 
-def _main(rows):
-    """Window rows of the main liquidity table: (area, maturity, ratio to SE3 zonal)."""
-    return pd.DataFrame([{"futures_area": a, "maturity_type": m, "ratio_to_se3_zonal": r,
-                          "ratio_to_nordic_system": r, "period": WINDOW, "view": "all_listed",
-                          "role": "screen"} for a, m, r in rows])
+def _day(rows, source="EEX"):
+    """Daily Base volumes on one trade date: (area, maturity, MWh)."""
+    return pd.DataFrame([{"futures_area": a, "source": source, "maturity_type": m,
+                          "trade_date": "2026-09-01", "volume": v} for a, m, v in rows])
 
 
 def test_not_listed_is_zero_and_no_futures_is_nd():
-    t = verdict_table(_main([
-        ("SE3", "Month", 1.0), ("SE3", "Quarter", 1.0), ("SE3", "Year", 1.0),
-        ("PL", "Month", 1.5), ("PL", "Quarter", 0.1),                    # PL lists no Year
+    t = verdict_table(_day([
+        ("SE3", "Month", 100.0), ("SE3", "Quarter", 100.0), ("SE3", "Year", 100.0),
+        ("PL", "Month", 150.0), ("PL", "Quarter", 10.0),                 # PL lists no Year
     ]))
     t = t[t["reference"] == "SE3"].set_index("futures_area")
     assert t.loc["SE3", "gate4_liquidity_verdict"] == "PASS"

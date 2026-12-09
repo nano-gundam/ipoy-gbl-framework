@@ -6,6 +6,7 @@ import pytest
 from metrics import gate2, thresholds
 
 TABLE = thresholds.DEFAULT_PATH
+GATE4 = ["pass_ratio", "conditional_ratio", "scored_products", "euronext_lot_mw"]
 
 
 def _copy(tmp_path, edit=None):
@@ -22,13 +23,14 @@ def test_values_are_parsed_by_unit():
     assert t["valid_hour_share"] == 98 and isinstance(t["valid_hour_share"], int)
     assert t["pass_share"] == 0.60 and t["trend_flag"] == -2.0
     assert t["mandatory_indicators"] == ("capture_rate",)
-    g4 = thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products"])
+    g4 = thresholds.read("gate4", GATE4)
     assert g4["scored_products"] == ("Month", "Quarter", "Year")
+    assert g4["euronext_lot_mw"] == 1 and isinstance(g4["euronext_lot_mw"], int)
 
 
 def test_missing_setting_stops_the_run():
     with pytest.raises(ValueError, match="missing"):
-        thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products", "lot_size"])
+        thresholds.read("gate4", GATE4 + ["lot_size"])
 
 
 def test_unknown_setting_stops_the_run():
@@ -39,7 +41,7 @@ def test_unknown_setting_stops_the_run():
 def test_repeated_setting_stops_the_run(tmp_path):
     path = _copy(tmp_path, lambda s: s + "gate4,pass_ratio,2.0,ratio,working,x,y,z\n")
     with pytest.raises(ValueError, match="repeated"):
-        thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products"], path)
+        thresholds.read("gate4", GATE4, path)
 
 
 def test_unknown_status_stops_the_run(tmp_path):
