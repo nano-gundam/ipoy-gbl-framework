@@ -229,6 +229,25 @@ def lots_table(eu: pd.DataFrame) -> pd.DataFrame:
     return t[LOTS_COLUMNS]
 
 
+COMMON_DATES_COLUMNS = ["futures_area", "source", "product", "maturity_type", "period_first_date",
+                        "period_last_date", "trade_dates", "days_traded", "total_mwh"]
+
+
+def common_dates_table(day: pd.DataFrame) -> pd.DataFrame:
+    """Base volume in MWh per area, exchange and scored maturity over the trade dates both
+    exchanges have, so EEX and Euronext totals cover the same days. ``day`` from ``scored_daily``."""
+    dates = set(day.loc[day["source"] == "EEX", "trade_date"]) & set(day.loc[day["source"] == "EURONEXT", "trade_date"])
+    d = day[day["trade_date"].isin(dates)]
+    t = d.groupby(["futures_area", "source", "product", "maturity_type"], as_index=False).agg(
+        period_first_date=("trade_date", "min"), period_last_date=("trade_date", "max"),
+        trade_dates=("trade_date", "nunique"), days_traded=("traded", "sum"), total_mwh=("volume", "sum"))
+    t["total_mwh"] = t["total_mwh"].round(1)
+    order = {m: i for i, m in enumerate(ALL_MATURITIES)}
+    t = t.sort_values(["source", "futures_area", "maturity_type"],
+                      key=lambda s: s.map(order) if s.name == "maturity_type" else s)
+    return t[COMMON_DATES_COLUMNS].reset_index(drop=True)
+
+
 def _finish(t: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     t["role"] = t["futures_area"].map(lambda a: "reference" if a in REFERENCE_AREAS else "screen")
     order = {m: i for i, m in enumerate(ALL_MATURITIES)}
@@ -392,10 +411,11 @@ def build(archive: Path, euronext_dir: Path | None = None) -> dict:
         eu = pd.concat([eu, read_euronext_csvs(euronext_dir)], ignore_index=True)
     eu = euronext_mwh(euronext_final(eu, data_date))
     main, peak = liquidity_tables(eex)
+    day = scored_daily(eex, eu)
     coverage = coverage_table(pd.concat([eex, eu], ignore_index=True), runs,
                               sorted(eex["trade_date"].unique()))
     return {"main": main, "peak": peak, "lots": lots_table(eu), "coverage": coverage,
-            "verdicts": verdict_table(scored_daily(eex, eu)),
+            "verdicts": verdict_table(day), "common_dates": common_dates_table(day),
             "data_date": data_date, "eu_loaded": eu_loaded}
 
 
@@ -452,6 +472,7 @@ def render_report(res: dict, names: dict[str, str], archive_name: str) -> str:
         n_days=int(w["trade_dates"].max()),
         main_file=names["main"], peak_file=names["peak"], lots_file=names["lots"],
         coverage_file=names["coverage"], verdict_file=names["verdicts"], lot_mw=LOT_MW,
+        common_file=names["common_dates"],
         verdicts=_md(res["verdicts"].round(3).fillna("")),
         headline=_md(headline(main, HEADLINE_ORDER, MATURITIES, main_cells)),
         lots_headline=_md(headline(lots, EURONEXT_AREAS, EURONEXT_MATURITIES, lots_cells)),
@@ -482,7 +503,8 @@ def main(argv: list[str] | None = None) -> int:
     for name, stem in (("main", f"futures_liquidity_{d}"), ("peak", f"futures_liquidity_peak_{d}"),
                        ("lots", f"futures_liquidity_euronext_lots_{d}"),
                        ("coverage", f"futures_liquidity_coverage_{d}"),
-                       ("verdicts", f"futures_liquidity_verdicts_{d}")):
+                       ("verdicts", f"futures_liquidity_verdicts_{d}"),
+                       ("common_dates", f"futures_liquidity_common_dates_{d}")):
         path = args.out_dir / f"{stem}.csv"
         res[name].to_csv(path, index=False)
         names[name] = path.name

@@ -139,6 +139,7 @@ yearly, yearly_file = load("gate2_yearly_[0-9]*.csv")
 g2v, g2v_file = load("gate2_monthly_verdicts_[0-9]*.csv")
 liq, liq_file = load("futures_liquidity_[0-9]*.csv")
 lv, lv_file = load("futures_liquidity_verdicts_[0-9]*.csv")
+cd, cd_file = load("futures_liquidity_common_dates_[0-9]*.csv")
 first, last = monthly["month"].min(), monthly["month"].max()
 
 st.title("Gate 2 and futures liquidity (PW04)")
@@ -272,25 +273,46 @@ with tab_ver:
 with tab_liq:
     w = liq[(liq["period"] == "window") & (liq["view"] == "all_listed") & (liq["product"] == "Base")]
     first_day, last_day = w["period_first_date"].min(), w["period_last_date"].max()
+    with_eu = st.toggle("Add Euronext, on the trade dates both exchanges have", value=False)
+    if with_eu:
+        bars = cd[(cd["product"] == "Base") & cd["maturity_type"].isin(PRODUCTS)]
+        on_euronext = set(bars.loc[bars["source"] == "EURONEXT", "futures_area"])
+        exchange = {"EEX": "EEX", "EURONEXT": "Euronext"}
+        bars = bars.assign(label=[f"{'Nordic system' if a == 'NORDIC' else a} ({exchange[x]})"
+                                  if a in on_euronext else AREA_LABEL[a]
+                                  for a, x in zip(bars["futures_area"], bars["source"])])
+        span = (f"trade dates {bars['period_first_date'].min()} to {bars['period_last_date'].max()} "
+                f"({int(bars['trade_dates'].max())} dates, those with readings from both exchanges)")
+        note = ("Each exchange is its own bar; volumes are never added. Euronext lots are converted to MWh "
+                "(1 lot = 1 MW in every delivery hour).")
+        data_file = cd_file
+    else:
+        bars = w.assign(label=w["futures_area"].map(AREA_LABEL), source="EEX")
+        span = f"whole window {first_day} to {last_day}, EEX only"
+        note = "Switch on Euronext above to add LT and the Euronext SE3 and Nordic contracts."
+        data_file = liq_file
     st.subheader("Base-load futures volume traded, by product")
-    st.caption(f"Whole window {first_day} to {last_day}, all listed contracts. Products are kept apart. "
+    st.caption(f"Total over the {span}, all listed contracts. Products are kept apart. {note} "
                "Log scale: DE trades tens of thousands of times SE3's volume.")
     colours = PALETTE[mode]
+    order = {a: i for i, a in enumerate(AREA_ORDER)}
+    labels = list(dict.fromkeys(bars.sort_values(["futures_area", "source"], key=lambda c: c.map(order)
+                                                 if c.name == "futures_area" else c)["label"]))
     fig = go.Figure()
-    areas = [a for a in AREA_ORDER if a in set(w["futures_area"])]
     for i, p in enumerate(PRODUCTS):
-        d = w[w["maturity_type"] == p].set_index("futures_area").reindex(areas)
-        fig.add_trace(go.Bar(x=[AREA_LABEL[a] for a in areas], y=d["total_mwh"], name=p,
+        d = bars[bars["maturity_type"] == p].set_index("label").reindex(labels)
+        fig.add_trace(go.Bar(x=labels, y=d["total_mwh"].where(d["total_mwh"] > 0), name=p,
                              marker={"color": colours[i], "line": {"width": 0}, "cornerradius": 4},
                              hovertemplate="%{y:,.0f} MWh<extra>%{x}, " + p + "</extra>"))
     fig.update_layout(barmode="group", bargap=0.25, bargroupgap=0.06, height=460,
                       margin={"l": 10, "r": 10, "t": 30, "b": 10}, legend={"orientation": "h", "y": -0.12},
-                      yaxis_title="MWh traded in the window (log scale)")
+                      yaxis_title="MWh traded (log scale)")
     fig.update_yaxes(type="log", tickformat="~s")
     st.plotly_chart(fig, width="stretch")
-    if "LT" not in set(w["futures_area"]):
-        st.caption("LT is not shown: it has no EEX futures. Its Euronext volume, converted to MWh, is in the "
-                   "ratio table below and in the verdicts.")
+    no_trade = [f"{l}, {p}" for l, p, v in zip(bars["label"], bars["maturity_type"], bars["total_mwh"]) if v == 0]
+    if no_trade:
+        st.caption("No bar where nothing traded: " + "; ".join(no_trade) + ".")
+    source(f"`{data_file.name}`", "EEX" + (" and Euronext" if with_eu else "") + " exchange-cleared volume")
     st.info("Exchange-cleared volume is not total liquidity. Much hedging is bilateral (OTC) and shows "
             "in neither exchange. A low number can mean bilateral trading, not an illiquid market.")
 
@@ -304,9 +326,9 @@ with tab_liq:
     t["Volume from"] = r["volume_source"].str.title()
     t.index = pd.Index([AREA_LABEL[a] for a in t.index], name="Market")
     st.table(t)
-    source(f"`{lv_file.name}`, `{liq_file.name}`", "EEX and Euronext exchange-cleared volume")
+    source(f"`{lv_file.name}`", "EEX and Euronext exchange-cleared volume")
     with st.expander("Data table"):
-        st.dataframe(w[["futures_area", "maturity_type", "total_mwh", "days_traded", "trade_dates"]],
+        st.dataframe(bars[["source", "futures_area", "maturity_type", "total_mwh", "days_traded", "trade_dates"]],
                      hide_index=True, width="stretch")
 
 # ---- Thresholds ------------------------------------------------------------ #

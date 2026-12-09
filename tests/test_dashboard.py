@@ -1,4 +1,5 @@
 """The dashboard opens and every setting runs without an error, on the committed files."""
+import json
 from pathlib import Path
 
 import pytest
@@ -42,3 +43,17 @@ def test_liquidity_verdicts_and_ratios_cover_every_reference_and_lt():
         assert not at.exception, option
         ratios = at.table[-2].value                     # the ratio table; the threshold table is last
         assert "LT" in ratios.index and "ND" not in set(ratios.loc["LT"])
+
+
+def test_volume_chart_is_eex_only_by_default_and_adds_euronext_on_the_same_dates():
+    def bars(at):
+        fig = next(json.loads(c.proto.spec) for c in at.get("plotly_chart")
+                   if json.loads(c.proto.spec)["data"][0]["name"] == "Month")
+        return fig["data"][0]["x"]
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert not any("Euronext" in x for x in bars(at)) and "LT" not in bars(at)
+    next(t for t in at.toggle if t.label.startswith("Add Euronext")).set_value(True)
+    at.run()
+    assert not at.exception
+    assert {"SE3 (EEX)", "SE3 (Euronext)", "Nordic system (EEX)", "Nordic system (Euronext)",
+            "LT (Euronext)", "DE"} <= set(bars(at))

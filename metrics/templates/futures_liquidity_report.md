@@ -10,6 +10,8 @@ Files:
 - `${lots_file}`: Euronext, in lots, with the total volume also in MWh
 - `${coverage_file}`: coverage and the screen-market to futures-area map
 - `${verdict_file}`: Gate 4 liquidity scores and verdicts (PW04-MV-01 draft rule)
+- `${common_file}`: Base volume in MWh per market and exchange over the trade dates both
+  exchanges have, so EEX and Euronext totals cover the same days (for the dashboard)
 
 **What this is.** Exchange-cleared futures volume per market, compared with SE3. Flower named
 thin futures trading a deal breaker on 23 Nov 2026, so Gate 4 compares each screen market's
