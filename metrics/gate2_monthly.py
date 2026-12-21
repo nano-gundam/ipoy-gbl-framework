@@ -80,6 +80,29 @@ def month_key(index: pd.DatetimeIndex) -> pd.PeriodIndex:
     return index.tz_convert(MARKET_TZ).tz_localize(None).to_period("M")
 
 
+# Wind indicators that the 98 % rule empties. Each gets a reported-only twin, ``<column>_low_coverage``:
+# the same formula over the hours that have both price and wind, filled only when the period fails the
+# rule (flag_low_coverage_wind), so charts can show it marked as low coverage. No score reads it.
+WIND_COLUMNS = ["capture_rate_wind_onshore", "capture_rate_nonneg_wind_onshore", "energy_wind_onshore_gwh",
+                "wind_share_neg_pct", "wind_share_nonpos_pct"]
+LOW_COVERAGE_MIN_PCT = 90   # [choice] below this share of hours with price and wind, no value is shown at all
+
+
+def low_coverage_values(values: dict, low_base: bool) -> dict:
+    """``<column>_low_coverage`` twins of WIND_COLUMNS from values computed without the 98 % rule:
+    filled only for a period that fails it and still has LOW_COVERAGE_MIN_PCT of its hours with
+    price and wind. The capture
+    rates stay empty when |baseload| < 5 EUR/MWh, as in the main columns."""
+    show = values["flag_low_coverage_wind"] and values["coverage_wind_pct"] >= LOW_COVERAGE_MIN_PCT
+    out = {}
+    for c in WIND_COLUMNS:
+        v = values[c]
+        if c.startswith("capture_rate") and low_base:
+            v = np.nan
+        out[f"{c}_low_coverage"] = v if show else np.nan
+    return out
+
+
 def period_values(h: pd.DataFrame, n: pd.DataFrame, spread_4h: pd.Series, n_days: int) -> dict:
     """Gate 2 values over one period (a month or a year) of one zone.
 
@@ -99,6 +122,16 @@ def period_values(h: pd.DataFrame, n: pd.DataFrame, spread_4h: pd.Series, n_days
     low_base = wind_ok and abs(cap["baseload"]) < LOW_BASELOAD_EUR_MWH
     neg = n["price_eur_mwh"].dropna()
     dt_h = n.loc[neg.index, "mtu_minutes"] / 60
+    base_any = cap["n_hours"] > 0 and abs(cap["baseload"]) < LOW_BASELOAD_EUR_MWH
+    raw = {
+        "capture_rate_wind_onshore": cap["capture_rate"],
+        "capture_rate_nonneg_wind_onshore": cap["capture_rate_nonneg"],
+        "energy_wind_onshore_gwh": cap["energy_mwh"] / 1000,
+        "wind_share_neg_pct": _wind_share_nonpos(p, h["gen_wind_onshore_mw"], strict=True),
+        "wind_share_nonpos_pct": _wind_share_nonpos(p, h["gen_wind_onshore_mw"]),
+        "coverage_wind_pct": cap["n_hours"] / expected * 100,
+        "flag_low_coverage_wind": not wind_ok,
+    }
     return {
         "expected_hours": expected,
         "coverage_price_pct": p.notna().sum() / expected * 100,
@@ -119,6 +152,8 @@ def period_values(h: pd.DataFrame, n: pd.DataFrame, spread_4h: pd.Series, n_days
         "n_spread_days": len(spread_4h),
         "flag_low_coverage_wind": not wind_ok,
         "flag_low_baseload": bool(low_base),
+        "coverage_wind_pct": raw["coverage_wind_pct"],
+        **low_coverage_values(raw, base_any),
     }
 
 

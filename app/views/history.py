@@ -279,7 +279,8 @@ m = data.load(table_kind)
 d = m[(m["date"] >= pd.Timestamp(start)) & (m["date"] <= pd.Timestamp(end))].copy()
 if exclude_2022:
     d.loc[d["year"] == data.CRISIS_YEAR, list(dict.fromkeys([v[0] for v in INDICATORS.values()] + [NONNEG[0]]
-                                       + [v[0] for v in NEG_VARIANTS.values()]))] = float("nan")   # unique
+                                       + [v[0] for v in NEG_VARIANTS.values()]
+                                       + [c for c in d.columns if c.endswith("_low_coverage")]))] = float("nan")
 if res == "Year":
     smooth = False                         # a 12-month mean of yearly values is the value itself
 
@@ -288,6 +289,16 @@ margin = view != "Values" and margin_ok
 bench = raw[data.BENCHMARK].where(raw[data.BENCHMARK].abs() > 1e-9)   # no margin where SE3 is 0
 marg = (raw.div(bench, axis=0) - 1) * 100                              # margin vs SE3, every zone, unsmoothed
 wide = marg.copy() if margin else raw.copy()
+# Periods that fail the 98 % rule for wind (metrics.gate2_monthly.WIND_COLUMNS): the table's reported-only
+# `<column>_low_coverage` value, drawn as hollow markers in the gap and left out of every figure below.
+# Not with the 12-month mean, whose line is not the period's own value.
+low_col = f"{col}_low_coverage"
+low = None
+if low_col in d.columns and not smooth:
+    low_raw = d.pivot(index="date", columns="zone", values=low_col)
+    low = ((low_raw.div(bench, axis=0) - 1) * 100) if margin else low_raw
+    low = low.dropna(how="all")
+    cov = d.pivot(index="date", columns="zone", values="coverage_wind_pct")
 val_unit, val_digits = unit, digits
 if margin:
     unit, digits = "%", 1
@@ -450,6 +461,15 @@ with ui.card("history_chart"):
             line=dict(color=colors[z], width=(2.4 if z == focus else 2) * (0.6 if res == "Day" else 1),
                       dash=ui.zone_dash(z) if italian_dash else "solid"),
             hovertemplate=f"{z}: %{{y:.{digits}f}}{unit}<extra></extra>"))
+        ls = low.get(z) if low is not None else None
+        if ls is not None and ls.notna().any():
+            ls = ls.dropna()
+            hover_series[f"{z} · low coverage"] = ls
+            hover_colours[f"{z} · low coverage"] = colors[z]
+            hover_dashes[f"{z} · low coverage"] = "dot"
+            fig.add_trace(go.Scatter(
+                x=ls.index, y=ls, name=f"{z} · low coverage", mode="markers", showlegend=False,
+                marker=dict(symbol="circle-open", size=9, color=colors[z], line=dict(width=2))))
         last_valid = s.dropna()
         if len(last_valid):
             fig.add_annotation(x=last_valid.index[-1], y=last_valid.iloc[-1], text=f" {z}", showarrow=False,
@@ -492,6 +512,13 @@ with ui.card("history_chart"):
     if margin:
         fig.update_yaxes(ticksuffix="%")
     st.plotly_chart(fig, key="history_chart", config=ui.CHART_CONFIG)
+    shown_low = [(z, t) for z in order if low is not None and z in low for t in low[z].dropna().index]
+    if shown_low:
+        st.caption("Hollow markers: low coverage. These " + noun + "s have wind data for fewer than 98 % of "
+                   "their hours, so Gate 2 and every figure on this page leave them out; the marker is the "
+                   "value over the hours that have data: "
+                   + ", ".join(f"{z} {t.strftime(date_fmt)} ({cov.loc[t, z]:.1f} % of hours)" for z, t in shown_low)
+                   + ".")
     if kyos_note:
         st.caption(kyos_note)
     if res == "Year":
