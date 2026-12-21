@@ -4,7 +4,7 @@ Every number comes from files the metrics scripts already wrote; the app compute
 indicator, score or verdict. It only filters, aggregates for display (means over the recent
 window) and ranks. The newest file of each kind is picked by the date in its name, and a file
 is reread when it changes on disk, so a new run of the metrics scripts shows up without code
-changes. Rule values (benchmark, crisis year, recent window, Gate 4 ratios) are read from
+changes. Rule values (benchmark, crisis year, recent window, Gate 4 reference and ratios) are read from
 ``config/thresholds_pw04.csv``, the same table the metrics scripts use.
 """
 
@@ -43,6 +43,10 @@ def _rule(gate: str, setting: str) -> str:
 
 
 BENCHMARK = _rule("gate2", "benchmark")
+GATE4_REFERENCE = _rule("gate4", "se3_reference")      # the SE3 futures the Gate 4 verdict is read against
+FUTURES_REFERENCES = {"SE3": "EEX SE3 zonal", "NORDIC": "EEX Nordic system",
+                      "EURONEXT_SE3": "Euronext SE3 EPAD", "EURONEXT_NORDIC": "Euronext Nordic system"}
+GATE4_REFERENCE_LABEL = FUTURES_REFERENCES[GATE4_REFERENCE]
 CRISIS_YEAR = int(_rule("gate2", "crisis_year"))
 RECENT_MONTHS = int(_rule("gate2", "recent_months"))
 # Crisis switch (rules-pw04 §2): the back-test drops the crisis contract year and the next one,
@@ -287,7 +291,8 @@ def gate2_reason(zone: str, exclude_crisis: bool) -> str:
     return str(row["reason"].iloc[0]) if len(row) and isinstance(row["reason"].iloc[0], str) else ""
 
 
-def gate4_liquidity(zone: str, reference: str = BENCHMARK) -> dict:
+def gate4_liquidity(zone: str, reference: str = GATE4_REFERENCE) -> dict:
+    """The Gate 4 liquidity verdict of a zone's futures market, by default against the reference set in the table."""
     liq = load("liquidity")
     row = liq[(liq["futures_area"] == ZONES[zone]["futures"]) & (liq["reference"] == reference)]
     if not len(row):

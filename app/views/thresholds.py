@@ -13,7 +13,10 @@ ui.callout("How a change works",
            "The metrics scripts read every rule value from this one table and write the verdicts to files; this app "
            "reads those files. A change here shows up after the metrics scripts are run again "
            "(<code>python -m metrics.gate2_monthly</code>, <code>python -m metrics.futures_liquidity</code>). "
-           "<b>working</b> = a working value, not yet decided by Methodology & Validation; values stay adjustable "
+           "One exception: the app reads <code>se3_reference</code> directly, because the verdict file already holds "
+           "every reference. "
+           "<b>decided</b> = settled. "
+           "<b>working</b> = a working value, not yet decided by Methodology & Validation; it stays adjustable "
            "until the 11 December Flower visit.")
 
 for gate, title in (("gate2", "Gate 2 · monthly comparison with SE3"), ("gate4", "Gate 4 · futures liquidity")):

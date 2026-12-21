@@ -317,3 +317,18 @@ def test_max_trades_counts_lots_on_the_dates_both_exchanges_have(tmp_path):
     assert t.loc[("DE", "EEX"), "max_trades"] == 8          # 3 + 5 lots of Cal-2027; 1 Oct not shared
     assert t.loc[("SE3", "EURONEXT"), "max_trades"] == 4
     assert t.loc[("SE3", "EEX"), "trade_dates"] == 2
+
+
+def test_unknown_gate4_reference_stops_the_run(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    from metrics import thresholds
+    table = tmp_path / "thresholds.csv"
+    table.write_text(thresholds.DEFAULT_PATH.read_text(encoding="utf-8")
+                     .replace("se3_reference,EURONEXT_SE3,", "se3_reference,EPAD,"), encoding="utf-8")
+    out = subprocess.run([sys.executable, "-c", "import metrics.futures_liquidity"],
+                         cwd=thresholds.DEFAULT_PATH.parents[1], capture_output=True, text=True, check=False,
+                         env={**os.environ, "THRESHOLDS_PW04": str(table)})
+    assert out.returncode != 0 and "se3_reference" in out.stderr

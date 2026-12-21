@@ -34,8 +34,9 @@ ${verdicts}
 
 Each product's whole-window ratio to the reference scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below).
 **FAIL** if Year and Quarter both score 0, **PASS** if all three score 2, otherwise
-**CONDITIONAL**. The rule is applied once against each of four SE3 references, never combined,
-until the reference is chosen (question 1): `SE3` (EEX SE3 zonal), `NORDIC` (EEX Nordic system),
+**CONDITIONAL**. **The Gate 4 verdict is the one against `${gate4_reference}` (${gate4_reference_label})**,
+set as `se3_reference` in `config/thresholds_pw04.csv`. The rule is also applied against the other
+references, for comparison only; they are never combined: `SE3` (EEX SE3 zonal), `NORDIC` (EEX Nordic system),
 `EURONEXT_SE3` (Euronext SE3 EPAD) and `EURONEXT_NORDIC` (Euronext Nordic system).
 
 - **One exchange per ratio.** A market's volume comes from the reference's exchange when the
@@ -135,12 +136,11 @@ Decisions taken for this delivery, open to revision by Methodology:
 
 ## Questions for Flower and Methodology
 
-1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
-   contract, the Euronext SE3 EPAD or the Euronext Nordic system contract. All four are scored;
-   none is chosen.
+1. **Which volume counts as SE3's liquidity?** *Settled on 11 Dec 2026: the Euronext SE3 EPAD.* The EEX
+   SE3 zonal contract and the two Nordic system contracts are still scored, for comparison only.
    The venue matters: the Euronext SE3 EPAD traded on ${se3_eu_share} of trade dates
    (Month / Quarter / Year, from ${eu_first}), the EEX SE3 zonal contract on ${se3_eex_share}
-   (from ${first}). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
+   (from ${first}). On EEX alone, SE3 looks thinner than it is.
 2. **Is a window of a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*

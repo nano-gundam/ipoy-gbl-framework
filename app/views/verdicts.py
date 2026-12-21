@@ -14,7 +14,8 @@ from core.scorecards import COUNTRIES, card_for_zone
 GATE_NAMES = {"1": "Market access", "2": "GBL economics", "3": "Commercial opportunity",
               "4": "Risk & robustness", "5": "Scalability"}
 GATE_SOURCE = {"1": "Market Analysis checklist", "2": "Monthly comparison with SE3", "3": "Market Analysis checklist",
-               "4": "Futures liquidity only", "5": "Market Analysis checklist"}
+               "4": f"Futures liquidity against the {data.GATE4_REFERENCE_LABEL}, provisional",
+               "5": "Market Analysis checklist"}
 
 ui.page_header(
     "Results / Screening summary",
@@ -24,7 +25,9 @@ ui.page_header(
 ui.callout(
     "Under development",
     "This page brings together verdicts that are still <b>Proposed v1</b> and adjustable until the 11 December "
-    "Flower visit. Gate 4 scores futures liquidity only; the return and risk results are reported, not scored. "
+    f"Flower visit. Gate 4 scores futures liquidity only, against the {data.GATE4_REFERENCE_LABEL}, and is "
+    "<b>provisional</b>: the futures archive only starts in August 2026. "
+    "The return and risk results are reported, not scored. "
     "The framework does not define a combined score across gates yet, so none is computed here.",
 )
 

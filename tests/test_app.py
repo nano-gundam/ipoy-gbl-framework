@@ -49,3 +49,26 @@ def test_history_marks_low_coverage_months():
     low = [t for t in traces if t.get("name") == "ES · low coverage"]
     assert low and low[0]["x"] == ["2025-04-01T00:00:00.000000"]
     assert any("ES 2025-04 (95.0 % of hours)" in c.value for c in at.caption)
+
+
+def _text(at) -> str:
+    return " ".join(m.value for m in at.markdown)
+
+
+def test_gate4_verdict_is_read_against_the_reference_in_the_table():
+    """Settled 11 Dec 2026: the Euronext SE3 EPAD. PL and LT have almost no Year and Quarter volume beside it."""
+    import subprocess
+    import sys
+    code = ("from core import data; print(data.GATE4_REFERENCE, "
+            "*(data.gate4_liquidity(z)['verdict'] for z in ('SE3', 'NL', 'DE-LU', 'ES', 'IT-SUD', 'PL', 'LT')))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=APP_DIR, capture_output=True, text=True, check=True)
+    assert out.stdout.split() == ["EURONEXT_SE3", *["PASS"] * 5, "FAIL", "FAIL"]
+
+
+def test_liquidity_page_names_the_gate4_reference():
+    at = AppTest.from_file(str(APP_DIR / "streamlit_app.py"), default_timeout=90).run()
+    at.switch_page("views/liquidity.py").run()
+    text = _text(at)
+    assert text.count("· Gate 4 verdict") == 1 and "Against Euronext SE3 EPAD · Gate 4 verdict" in text
+    assert text.count("· comparison only") == 3
+    assert "still open" not in text

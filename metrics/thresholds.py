@@ -4,7 +4,7 @@ Every rule value the PW04 verdict code uses is read from this one table, so an a
 Methodology is a change to the table and a rerun. The run stops if the code asks for a setting
 the table does not have, or if the table has a setting no code reads.
 
-A value is read as text for unit ``zone``, as a tuple for unit ``list`` (items split on ``;``),
+A value is read as text for units ``zone`` and ``reference``, as a tuple for unit ``list`` (items split on ``;``),
 otherwise as a number: a whole number when written without a decimal point, else a float.
 Set the environment variable ``THRESHOLDS_PW04`` to read another copy of the table (tests).
 """
@@ -42,7 +42,7 @@ def rows(path: Path | None = None) -> list[dict]:
 def parse(value: str, unit: str):
     if unit == "list":
         return tuple(v.strip() for v in value.split(";"))
-    if unit == "zone":
+    if unit in ("zone", "reference"):
         return value
     try:
         return int(value)

@@ -10,8 +10,8 @@ AREA_LABEL = {"DE": "DE", "IT": "IT", "ES": "ES", "NL": "NL", "PL": "PL", "SE3":
               "LT": "LT", "NORDIC": "Nordic system (reference)"}
 AREA_ORDER = ["DE", "IT", "ES", "NL", "NORDIC", "SE3", "PL", "LT"]
 PRODUCTS = ["Month", "Quarter", "Year"]
-REFERENCES = {"SE3": "EEX SE3 zonal", "NORDIC": "EEX Nordic system",
-              "EURONEXT_SE3": "Euronext SE3 EPAD", "EURONEXT_NORDIC": "Euronext Nordic system"}
+# The reference that gives the Gate 4 verdict first, then the ones shown for comparison.
+REFERENCES = dict(sorted(data.FUTURES_REFERENCES.items(), key=lambda kv: kv[0] != data.GATE4_REFERENCE))
 PRODUCT_COLOURS = ["#1F2937", "#5B6573", "#AEB6C2"]   # Month · Quarter · Year: one neutral ramp, not zone colours
 PRODUCT_TEXT = ["white", "white", ui.INK]
 
@@ -28,16 +28,18 @@ ui.page_header(
 lv = data.load("liquidity")
 with ui.card("liq_verdicts"):
     ui.card_header("Liquidity verdict, against each SE3 reference",
+                   f"The Gate 4 verdict is the one against the {data.GATE4_REFERENCE_LABEL}. It is provisional: the "
+                   "futures archive only starts in August 2026. The other references are for comparison only. "
                    f"Volume ratio to the reference, per product: score 2 if at least {thr['gate4', 'pass_ratio']}, "
                    f"score 1 if at least {thr['gate4', 'conditional_ratio']}, else 0. FAIL if Year and Quarter "
-                   "both score 0; PASS if all three score 2. Which SE3 reference to use is still open "
-                   "(Methodology decision 1). The references are never combined: a market's volume comes from "
+                   "both score 0; PASS if all three score 2. The references are "
+                   "never combined: a market's volume comes from "
                    "the reference's exchange when the market trades there, otherwise from the exchange that lists "
                    "it, over the trade dates both have. Euronext lots are converted to MWh: 1 lot = "
                    f"{thr['gate4', 'euronext_lot_mw']} MW in every delivery hour.")
     boxes = [c for _ in range(2) for c in st.columns(2)]
     for box, (ref, label) in zip(boxes, REFERENCES.items()):
-        title = f"Against {label}"
+        title = f"Against {label}" + (" · Gate 4 verdict" if ref == data.GATE4_REFERENCE else " · comparison only")
         r = lv[lv["reference"] == ref].copy()
         r["order"] = r["futures_area"].map({a: i for i, a in enumerate(AREA_ORDER)})
         with box:
@@ -110,8 +112,8 @@ with ui.card("liq_volume"):
 with ui.card("liq_ratio"):
     ui.card_header("Ratio to SE3, by product", "Market volume divided by the reference volume on the trade "
                    "dates both have; the ratios behind the verdicts above. ND: not measured.")
-    ref_label = st.segmented_control("SE3 reference", list(REFERENCES.values()), default=REFERENCES["SE3"],
-                                     key="ratio_ref", label_visibility="collapsed") or REFERENCES["SE3"]
+    ref_label = st.segmented_control("SE3 reference", list(REFERENCES.values()), default=data.GATE4_REFERENCE_LABEL,
+                                     key="ratio_ref", label_visibility="collapsed") or data.GATE4_REFERENCE_LABEL
     ref = next(k for k, v in REFERENCES.items() if v == ref_label)
     rr_ = lv[lv["reference"] == ref].set_index("futures_area")
     rr_ = rr_.reindex([a for a in AREA_ORDER if a in rr_.index])
