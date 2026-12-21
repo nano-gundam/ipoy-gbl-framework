@@ -30,6 +30,7 @@ from metrics.gate2_monthly import (
     VALID_HOUR_PCT,
     last_complete_month,
     load_zone,
+    low_coverage_values,
 )
 
 FREQS = {"D": "daily", "W": "weekly", "M": "monthly"}    # resolution -> output file stem
@@ -117,6 +118,16 @@ def zone_periods(hourly: pd.DataFrame, native: pd.DataFrame, zone: str, freq: st
             "n_spread_days": n_sp,
             "flag_low_coverage_wind": not wind_ok,
             "flag_low_baseload": bool(low_base),
+            "coverage_wind_pct": a["n_both"] / expected * 100,
+            **low_coverage_values({
+                "capture_rate_wind_onshore": cap / baseload if baseload else np.nan,
+                "capture_rate_nonneg_wind_onshore": cap_nn / baseload if baseload else np.nan,
+                "energy_wind_onshore_gwh": a["g_sum"] / 1000,
+                "wind_share_neg_pct": a["g_neg"] / a["g_sum"] * 100 if a["g_sum"] else np.nan,
+                "wind_share_nonpos_pct": a["g_np"] / a["g_sum"] * 100 if a["g_sum"] else np.nan,
+                "coverage_wind_pct": a["n_both"] / expected * 100,
+                "flag_low_coverage_wind": not wind_ok,
+            }, bool(a["n_both"]) and abs(baseload) < LOW_BASELOAD_EUR_MWH),
         })
     return pd.DataFrame(rows)
 
