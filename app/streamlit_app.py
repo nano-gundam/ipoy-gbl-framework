@@ -1,7 +1,7 @@
 """GRAPE · Green Baseload market screen (iPoY × Flower).
 
 Run from the repo root:
-    ../.venv/bin/streamlit run app/streamlit_app.py
+    streamlit run app/streamlit_app.py
 """
 
 from pathlib import Path
