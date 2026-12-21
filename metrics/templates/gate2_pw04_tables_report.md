@@ -65,7 +65,7 @@ Not recomputed here: `${liq_file}` (EEX Base; trade dates in its report). R = ma
 
 ${liq_table}
 
-Read with the caveats of the liquidity report: the SE3 reference is still open (zonal EPAD on EEX vs Nordic system contract, Q-C3), LT trades only on Euronext in lots (ND until converted), and exchange volume leaves out OTC trading.
+Read with the caveats of the liquidity report: the Gate 4 verdict is the one against the SE3 reference set in `config/thresholds_pw04.csv` (`se3_reference`), the others are for comparison only, LT trades only on Euronext, and exchange volume leaves out OTC trading.
 
 ### 6.2 Back-test EV (reported, not scored), s = 40%
 

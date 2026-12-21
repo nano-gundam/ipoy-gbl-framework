@@ -14,6 +14,7 @@ gate2,pass_share,0.60,share,working,Methodology,rules-pw04 §1.5,Score 2 if at l
 gate2,conditional_share,0.40,share,working,Methodology,rules-pw04 §1.5,Score 1 if at least this share of months are at least as good as SE3; score 0 below
 gate2,trend_flag,-2.0,points per year,working,Methodology,rules-pw04 §1.5,A zone's own capture-rate trend below this is flagged (reported only)
 gate2,mandatory_indicators,capture_rate,list,working,Methodology,rules-pw04 §1.5,Indicators that must score 2 in both windows for a PASS
+gate4,se3_reference,EURONEXT_SE3,reference,decided,Methodology,"Q-F10, settled 11 Dec 2026","SE3 futures volume that gives the Gate 4 verdict: the Euronext SE3 EPAD. The other references are shown for comparison only"
 gate4,pass_ratio,1.0,ratio,working,Methodology,rules-pw04 §3.2,Score 2 if the volume is at least this multiple of the SE3 volume
 gate4,conditional_ratio,0.5,ratio,working,Methodology,rules-pw04 §3.2,Score 1 if the volume is at least this multiple of the SE3 volume; score 0 below
 gate4,scored_products,Month;Quarter;Year,list,working,Methodology,rules-pw04 §3.1,Futures products that are scored

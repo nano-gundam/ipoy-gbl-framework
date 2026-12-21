@@ -6,7 +6,7 @@ import pytest
 from metrics import gate2, thresholds
 
 TABLE = thresholds.DEFAULT_PATH
-GATE4 = ["pass_ratio", "conditional_ratio", "scored_products", "euronext_lot_mw"]
+GATE4 = ["se3_reference", "pass_ratio", "conditional_ratio", "scored_products", "euronext_lot_mw"]
 
 
 def _copy(tmp_path, edit=None):
@@ -24,6 +24,7 @@ def test_values_are_parsed_by_unit():
     assert t["pass_share"] == 0.60 and t["trend_flag"] == -2.0
     assert t["mandatory_indicators"] == ("capture_rate",)
     g4 = thresholds.read("gate4", GATE4)
+    assert g4["se3_reference"] == "EURONEXT_SE3"
     assert g4["scored_products"] == ("Month", "Quarter", "Year")
     assert g4["euronext_lot_mw"] == 1 and isinstance(g4["euronext_lot_mw"], int)
 

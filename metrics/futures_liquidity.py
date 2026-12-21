@@ -40,7 +40,12 @@ EURONEXT_ONLY_AREAS = ("LT",)
 EURONEXT_AREAS = ("NORDIC", "SE3", "LT")
 MAIN_PRODUCT = "Base"
 # Rule values: config/thresholds_pw04.csv (meaning, status and source of each are there)
-_T = thresholds.read("gate4", ["pass_ratio", "conditional_ratio", "scored_products", "euronext_lot_mw"])
+_T = thresholds.read("gate4", ["se3_reference", "pass_ratio", "conditional_ratio", "scored_products",
+                               "euronext_lot_mw"])
+# The reference that gives the Gate 4 verdict. The table still holds every reference, for comparison.
+GATE4_REFERENCE = _T["se3_reference"]
+if GATE4_REFERENCE not in VERDICT_REFERENCES:
+    raise ValueError(f"gate4 se3_reference {GATE4_REFERENCE!r} is not one of {list(VERDICT_REFERENCES)}")
 MATURITIES = _T["scored_products"]
 EURONEXT_MATURITIES = ("Day", "Week", "Month", "Quarter", "Year")
 ALL_MATURITIES = ("Day", "Weekend", "Week", "Month", "Quarter", "Season", "Year")
@@ -489,6 +494,7 @@ def render_report(res: dict, names: dict[str, str], archive_name: str) -> str:
         n_days=int(w["trade_dates"].max()),
         main_file=names["main"], peak_file=names["peak"], lots_file=names["lots"],
         coverage_file=names["coverage"], verdict_file=names["verdicts"], lot_mw=LOT_MW,
+        gate4_reference=GATE4_REFERENCE, gate4_reference_label=REFERENCE_LABELS[GATE4_REFERENCE],
         common_file=names["common_dates"],
         verdicts=_md(res["verdicts"].round(3).fillna("")),
         headline=_md(headline(main, HEADLINE_ORDER, MATURITIES, main_cells)),

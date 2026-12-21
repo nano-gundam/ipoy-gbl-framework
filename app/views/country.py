@@ -99,7 +99,7 @@ with h1:
     if is_bench:
         sub = f"The benchmark: Flower already runs a GBL book here. Passes {n_pass} of 5 gates."
     else:
-        sub = (f"Passes {n_pass} of 5 gates · overall screening status "
+        sub = (f"Passes {n_pass} of 5 gates · Market Analysis status for Gates 1, 3 and 5: "
                f"{ui.verdict_word(card.gate_verdicts.get('overall')).lower()}.")
     if zone.startswith("IT-"):
         it_ref = data.it_reference_zone()
@@ -118,6 +118,11 @@ GATE_NAMES = {"1": "Market access and regulatory feasibility", "2": "GBL economi
 
 # ---------------------------------------------------- map + status + KPIs
 m = data.load("monthly")
+
+
+def ratio_text(x) -> str | None:
+    """A volume ratio as text: more decimals for thin markets, none for large ones."""
+    return None if ui.is_missing(x) else f"{x:,.{0 if x >= 10 else 2 if x >= 0.1 else 3}f}"
 
 
 def spark(z: str, col: str) -> list:
@@ -182,19 +187,21 @@ with right:
                     "varies little between markets (about 30–40%), so read it beside the TWh tile.")
     k3, k4 = st.columns(2)
     with k3:
-        fv, fv_ref = data.futures_year_volume(zone), data.futures_year_volume(data.BENCHMARK)
+        fv = data.futures_year_volume(zone)
+        ratio = None if is_bench else ratio_text(liq["ratio_year"])
         if fv is None:
             ui.kpi("futures", "Year futures traded, GWh per day", "n.d.",
-                   delta_description="Euronext only, not converted", height=KPI_H,
-                   help="Gate 4 liquidity input. Lithuania trades on Euronext, in lots; it is not determined "
-                        "until the lots are converted to MWh.")
+                   delta_description="no EEX futures; traded on Euronext", height=KPI_H,
+                   help="This tile shows EEX volume, and Lithuania trades on Euronext only. Its volume, converted to "
+                        "MWh, is on the Futures liquidity page and is used in the Gate 4 verdict.")
         else:
-            ratio = None if is_bench or not fv_ref else fv / fv_ref
             ui.kpi("futures", "Year futures traded, GWh per day", ui.num(fv / 1000, 1),
-                   None if ratio is None else f"{ratio:,.{0 if ratio >= 10 else 2}f}× SE3", delta_color="off",
-                   delta_description=f"SE3 {ui.num(fv_ref / 1000, 1)}",
+                   None if ratio is None else f"{ratio}×", delta_color="off",
+                   delta_description="" if ratio is None else data.GATE4_REFERENCE_LABEL,
                    height=KPI_H,
-                   help="EEX Base Year futures, mean volume per trade date, Aug–Nov 2026 archive window. Can Flower "
+                   help="EEX Base Year futures, mean volume per trade date, Aug–Nov 2026 archive window. The ratio is "
+                        f"the one behind the Gate 4 verdict: Year volume against the {data.GATE4_REFERENCE_LABEL}, on "
+                        "the trade dates both have. Can Flower "
                         "hedge a multi-year fixed price here? Flower called thin futures trading a deal breaker "
                         "(23 Nov 2026). Source: futures_liquidity tables (Gate 4).")
     with k4:
@@ -318,8 +325,9 @@ with ui.card("checklists"):
             l1.page_link(ui.PAGE_VERDICTS, label="Screening summary", icon=":material/fact_check:")
             l2.page_link(ui.PAGE_HISTORY, label="Historical indicators", icon=":material/show_chart:")
         else:
-            st.markdown("Scored today on **futures liquidity only**: EEX Base futures volume for Month, Quarter and "
-                        "Year contracts against SE3 (2 = at least SE3's volume, 1 = at least half, 0 = below). The "
+            st.markdown("Scored today on **futures liquidity only**: Base futures volume for Month, Quarter and "
+                        f"Year contracts against the {data.GATE4_REFERENCE_LABEL} (2 = at least its volume, 1 = at "
+                        "least half, 0 = below). **Provisional**: the futures archive only starts in August 2026. The "
                         "spec v1 EV and ES95 of the reference portfolio are not scored yet."
                         + (f"  \n**Scores (Month · Quarter · Year):** {liq['scores']}" if liq.get("scores") else "")
                         + (f"  \n**Reason:** {ui.esc(liq['reason'])}" if liq.get("reason") else ""))
