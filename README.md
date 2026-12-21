@@ -1,9 +1,10 @@
 # ipoy-gbl-framework
 
-## Dashboard: Gate 2 and futures liquidity (PW04)
+## App: GBL market screen (PW04)
 
-The dashboard shows the Gate 2 indicators, the Gate 2 and futures liquidity verdicts with their
-reasons, and the threshold table the verdicts use. It reads only files that are already in this
+The app shows the screen's results: the return and risk back-test, a profile for each country
+with its five gate verdicts, the Market Analysis checklists, the historical Gate 2 indicators,
+futures liquidity, and the threshold table the verdicts use. It reads only files that are already in this
 repository, so you do not need any data download or password.
 
 ### First time
@@ -32,11 +33,11 @@ pip install -r requirements.txt
 With the environment turned on, from the repository folder:
 
 ```
-streamlit run dashboard/app.py
+streamlit run app/streamlit_app.py
 ```
 
 Your browser opens at http://localhost:8501. If it does not, open that address yourself.
-To stop the dashboard, press Ctrl+C in the terminal.
+To stop the app, press Ctrl+C in the terminal.
 
 ### Get the latest numbers
 
@@ -45,12 +46,11 @@ git pull
 pip install -r requirements.txt
 ```
 
-Then start the dashboard again. The page shows the data range at the top, for example
-"January 2019 to November 2026, complete months".
+Then start the app again.
 
 ### Notes
 
-- The dashboard runs only on your own computer. Other people cannot open your link.
+- The app runs only on your own computer. Other people cannot open your link.
 - The KYOS line (Spain and SE3) is an external check from the KYOS Capture Rate Index. It uses
   a different definition from ours and is not used in any gate.
-- Futures volumes are exchange-cleared only (EEX). Bilateral (OTC) trading is not included.
+- Futures volumes are exchange-cleared only (EEX and Euronext). Bilateral (OTC) trading is not included.

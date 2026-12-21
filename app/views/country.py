@@ -86,8 +86,11 @@ cur, ref = data.recent_indicators(zone), data.recent_indicators(data.BENCHMARK)
 port = data.portfolio_results(exclude_crisis).set_index("zone")
 liq = data.gate4_liquidity(zone)
 is_bench = zone == data.BENCHMARK
+# Italy is screened as one country: every Italian zone shows the national Gate 2 verdict, read on the
+# reference zone (as on the screening summary). Each zone's own verdict is in the Italy zones table.
+g2_zone = data.it_reference_zone() if zone.startswith("IT-") else zone
 verdicts = {
-    "1": card.gate_verdicts.get("1"), "2": data.gate2_verdict(zone, exclude_crisis),
+    "1": card.gate_verdicts.get("1"), "2": data.gate2_verdict(g2_zone, exclude_crisis),
     "3": card.gate_verdicts.get("3"), "4": liq["verdict"], "5": card.gate_verdicts.get("5"),
 }
 n_pass = sum(v == "PASS" for v in verdicts.values())
@@ -125,7 +128,9 @@ def spark(z: str, col: str) -> list:
 left, right = st.columns([5, 7])
 with left, ui.card("map"):
     ui.card_header("Select a zone")
-    event = st.plotly_chart(build_map(zone), key="zone_map", on_select="rerun", selection_mode="points",
+    # One map key per zone: a zone change (map or selectbox) starts a fresh map with no stored click,
+    # so a stored click never fires again and clicking a zone visited before still works.
+    event = st.plotly_chart(build_map(zone), key=f"zone_map_{zone}", on_select="rerun", selection_mode="points",
                             config={"displayModeBar": False, "scrollZoom": False})
     pts = event.selection.points if event and event.selection else []
     if pts:
@@ -133,8 +138,7 @@ with left, ui.card("map"):
         clicked = p.get("customdata") or data.country_default_zone(p.get("location"))
         if isinstance(clicked, list):
             clicked = clicked[0]
-        if clicked in data.ZONES and clicked != st.session_state.get("last_click"):
-            st.session_state.last_click = clicked
+        if clicked in data.ZONES and clicked != zone:
             st.session_state.pending_zone = clicked
             st.rerun()
 
@@ -304,7 +308,6 @@ with ui.card("checklists"):
                     st.page_link(ui.PAGE_SOURCES, label=f"Sources for {c.check_id}", icon=":material/link:",
                                  query_params={"country": card.country, "check": c.check_id, "zone": zone})
         elif g == "2":
-            g2_zone = data.it_reference_zone() if zone.startswith("IT-") else zone
             reason = data.gate2_reason(g2_zone, exclude_crisis)
             st.markdown("Monthly comparison with SE3 (Methodology & Validation, rules PW04): onshore wind capture "
                         "rate and battery 4-hour spread, each on a recent and a historical window"
