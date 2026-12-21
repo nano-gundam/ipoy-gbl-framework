@@ -71,8 +71,9 @@ No futures price here is used for any forecast.
 
 Each product's whole-window ratio to the reference scores 2 (≥ 1), 1 (≥ 0.5) or 0 (below).
 **FAIL** if Year and Quarter both score 0, **PASS** if all three score 2, otherwise
-**CONDITIONAL**. The rule is applied once against each of four SE3 references, never combined,
-until the reference is chosen (question 1): `SE3` (EEX SE3 zonal), `NORDIC` (EEX Nordic system),
+**CONDITIONAL**. **The Gate 4 verdict is the one against `EURONEXT_SE3` (Euronext SE3 EPAD)**,
+set as `se3_reference` in `config/thresholds_pw04.csv`. The rule is also applied against the other
+references, for comparison only; they are never combined: `SE3` (EEX SE3 zonal), `NORDIC` (EEX Nordic system),
 `EURONEXT_SE3` (Euronext SE3 EPAD) and `EURONEXT_NORDIC` (Euronext Nordic system).
 
 - **One exchange per ratio.** A market's volume comes from the reference's exchange when the
@@ -82,7 +83,12 @@ until the reference is chosen (question 1): `SE3` (EEX SE3 zonal), `NORDIC` (EEX
   reference, EEX volumes count only on dates with a final Euronext reading.
 - **Euronext in MWh.** Lots × 1 MW × hours in the delivery period (CET/CEST, so a month
   with the March clock change has one hour less). The lot size is `euronext_lot_mw` in
-  `config/thresholds_pw04.csv` (question 5).
+  `config/thresholds_pw04.csv` (question 5). Source: [Euronext contract specifications, Nordic and Baltic
+  (EPAD) power futures, 29 August 2025](https://connect2.euronext.com/sites/default/files/it-documentation/29-august-2025-contract-specifications-nordics-and-baltic-epad-power-derivatives.pdf).
+  The line "Trade Lot" gives 1 MW, and the line "Contract Underlying size" says that the contract size in MWh
+  depends on the delivery hours and the lot size. Both lines are the same in the sections used here:
+  2.1, 2.2 and 2.3 (system price Year, Quarter, Month; pages 4, 6 and 8) and 2.6, 2.7 and 2.8 (EPAD Year,
+  Quarter, Month; pages 14, 16 and 18).
 - A product the area does not list counts as 0; an area with no futures is ND, never FAIL.
   The draft rule reads a two-month window; this table reads the whole archive window (question 2).
 
@@ -185,12 +191,11 @@ Decisions taken for this delivery, open to revision by Methodology:
 
 ## Questions for Flower and Methodology
 
-1. **Which volume counts as SE3's liquidity?** The EEX SE3 zonal contract, the EEX Nordic system
-   contract, the Euronext SE3 EPAD or the Euronext Nordic system contract. All four are scored;
-   none is chosen.
+1. **Which volume counts as SE3's liquidity?** *Settled on 11 Dec 2026: the Euronext SE3 EPAD.* The EEX
+   SE3 zonal contract and the two Nordic system contracts are still scored, for comparison only.
    The venue matters: the Euronext SE3 EPAD traded on 54% / 60% / 71% of trade dates
    (Month / Quarter / Year, from 2026-09-18), the EEX SE3 zonal contract on 17% / 8% / 4%
-   (from 2026-08-06). On EEX alone, SE3 looks thinner than it is. *(Methodology and Flower)*
+   (from 2026-08-06). On EEX alone, SE3 looks thinner than it is.
 2. **Is a window of a few months of 2026 enough for a Gate 4 deal-breaker test,** or is the test provisional
    until more history builds up? And which daily average should the rule read: over every trade
    date, or over the days with a trade? *(Methodology and Flower)*
@@ -199,8 +204,9 @@ Decisions taken for this delivery, open to revision by Methodology:
    rest swing widely. Should the rule read the whole-window ratio only, or use the Nordic system
    contract as the yardstick?
 5. **Euronext lots to MWh.** Euronext publishes volume and open interest in lots. The working
-   lot size is 1 MW per delivery hour, from the Euronext specification of 29 Aug 2025.
-   Is that still the current specification?
+   lot size is 1 MW per delivery hour, from the Euronext specification of 29 Aug 2025 (sections cited
+   above). Checked on 21 Dec 2026: Euronext's [EPAD page](https://live.euronext.com/en/resources/contracts-specifications/power-derivatives-futures-epad)
+   also gives 1 MW as the unit of trading. Methodology still has to confirm the value.
 6. **All listed contracts or common delivery periods?** DE lists 28 months ahead, SE3 and PL 10.
    Both views are given.
 7. **Does one Italian futures market score the same for all seven Italian zones?**
