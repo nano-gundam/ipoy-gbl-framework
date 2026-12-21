@@ -20,7 +20,8 @@ REPO = Path(__file__).resolve().parents[2]
 INDICATORS = REPO / "data" / "processed" / "indicators"
 THRESHOLDS = REPO / "config" / "thresholds_pw04.csv"
 KYOS_DIR = REPO / "data" / "raw" / "kyos"
-SCORECARDS_MD = REPO / "docs" / "sources" / "gate-scorecards-7markets-v1.md"
+CHECKS_CSV = REPO / "docs" / "sources" / "pw04_mr_01_tests_v1_9.csv"
+SCORECARDS_MD = REPO / "docs" / "sources" / "pw04_mr_01_seven_market_consolidated_scorecards_v1_5.md"
 
 
 @st.cache_data

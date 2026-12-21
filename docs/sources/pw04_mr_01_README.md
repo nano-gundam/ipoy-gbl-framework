@@ -14,7 +14,8 @@ Status: **draft**. Methodology & Validation has not given its final sign-off.
 and CONDITIONAL in v1.9 (Methodology ruling R-04). Some scores also changed, for example SE3 G5-01 (1 to 2) and
 Italy G5-04 (2 to 1).
 
-`gate-checklists-v1.md` and `gate-scorecards-7markets-v1.md` stay in this folder. The app still reads the second one.
+`gate-checklists-v1.md` and `gate-scorecards-7markets-v1.md` stay in this folder as history. The app reads
+scores, verdicts and links from the v1.9 CSV, and the longer evidence text from the v1.5 scorecards.
 
 ## The CSV
 
@@ -23,6 +24,7 @@ which has no score of its own. G3-03 (futures) is not there: futures liquidity i
 
 - `score_v1_9`: 2, 1, 0 or ND (no evidence). `previous_score` is filled only where the workbook notes a change.
 - `gate_verdict_v1_9`: the verdict of the whole gate, repeated on each row of that gate.
+- `market_result_v1_9`: the workbook's result for Gates 1, 3 and 5 together, repeated on each row of that market.
 - There is no pass or fail per test. The manual (section 6) says it must not be worked out from the score, and
   the workbook does not give it.
 
