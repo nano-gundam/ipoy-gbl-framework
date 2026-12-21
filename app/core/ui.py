@@ -252,6 +252,20 @@ def score_badge(s: str) -> str:
     return badge(SCORE_STATUS.get(str(s), "ND"), f"Score {score_word(s)}")
 
 
+def check_evidence(c, long_version: str) -> None:
+    """One Market Research check: the current evidence line, its status, and the older long text under its date."""
+    st.markdown(c.evidence)
+    bits = [f"Evidence: {c.status.lower()}", c.evidence_type.lower()]
+    if c.previous_score:
+        bits.append(f"score before: {c.previous_score}")
+    if c.ruling:
+        bits.append(f"Methodology note: {c.ruling}")
+    note(esc(" · ".join(bits)))
+    if c.evidence_long:
+        note(f"<b>Longer text from {esc(long_version)}.</b> If it differs from the line above, the line above is newer.")
+        st.markdown(c.evidence_long)
+
+
 def zone_cell(zone: str, color: str | None = None) -> str:
     c = color or zone_colour(zone)
     return f'<span style="white-space:nowrap"><span class="dot" style="background:{c}"></span>{esc(zone)}</span>'

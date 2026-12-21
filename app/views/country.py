@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from core import data, ui
-from core.scorecards import card_for_zone
+from core.scorecards import GATE_RULE, LONG_TEXT_VERSION, VERSION, card_for_zone
 
 # ------------------------------------------------------------ zone selection
 if "zone" not in st.session_state:
@@ -219,7 +219,7 @@ with notes_slot.container():
         ("Demand, industry share", f"Eurostat <code>nrg_bal_c</code>, year {ms['year']}, national figures"
                                    + (f" ({ms['note']})" if ms.get("note") else "") + "."),
         ("Year futures", "EEX Base Year futures, mean volume per trade date, Aug–Nov 2026."),
-        ("PPA score", "Market Analysis check G3-02 (scorecards v1, 16 Nov 2026). Deal counts and MW not shown "
+        ("PPA score", f"Market Analysis check G3-02 ({VERSION}). Deal counts and MW not shown "
                       "until verified."),
         ("Price & technology", f"Capture rate, price, negative prices and battery spread: table below, "
                                f"{cur['first']} to {cur['last']}."),
@@ -295,8 +295,8 @@ with ui.card("indicators"):
 with ui.card("checklists"):
     ui.card_header("Gate details", notes=[
         ("Check scores", "2 favourable · 1 partly · 0 unfavourable · n.d. not determined (not zero)."),
-        ("Gates 1, 3, 5", "Market Analysis checklists: gate-scorecards-7markets-v1.md (PW03-MR-00, Proposed v1, "
-                          "16 Nov 2026)."),
+        ("Gates 1, 3, 5", f"Market Analysis checklists, {VERSION}: pw04_mr_01_tests_v1_9.csv. Longer evidence "
+                          f"text: {LONG_TEXT_VERSION}."),
         ("Gates 2, 4", "Methodology & Validation rules and tables (PW04)."),
     ], key="gate_details")
     for g in GATE_NAMES:
@@ -305,13 +305,20 @@ with ui.card("checklists"):
         if g in ("1", "3", "5"):
             st.page_link(ui.PAGE_CHECKLISTS, label="Compare these checks across all countries",
                          icon=":material/checklist:")
-            if card.gate_notes.get(g):
-                with st.expander("Why this verdict"):
-                    st.markdown(card.gate_notes[g])
+            if early := card.pass_without_verification(g):
+                ui.callout("Under review", "Market Analysis gives this gate a PASS, but the rule in its own workbook asks "
+                           "for every mandatory check to be verified. Not yet: "
+                           + ", ".join(f"{c.check_id} ({c.status.lower()})" for c in early)
+                           + ". Market Analysis and Methodology still have to settle it.")
+            with st.expander("Why this verdict"):
+                st.markdown("Mandatory checks of this gate:\n" + "\n".join(
+                    f"- **{c.check_id}** {c.question} Score {ui.score_word(c.score)}, {c.status.lower()}."
+                    for c in card.mandatory_checks(g)))
+                ui.note(f"Rule in the workbook. {GATE_RULE}")
             for c in (c for c in card.checks.values() if c.gate == g):
                 tail = " · mandatory" if c.mandatory else ""
                 with st.expander(f"{c.check_id} · {c.question} — score {ui.score_word(c.score)}{tail}"):
-                    st.markdown(c.evidence)
+                    ui.check_evidence(c, LONG_TEXT_VERSION)
                     st.page_link(ui.PAGE_SOURCES, label=f"Sources for {c.check_id}", icon=":material/link:",
                                  query_params={"country": card.country, "check": c.check_id, "zone": zone})
         elif g == "2":

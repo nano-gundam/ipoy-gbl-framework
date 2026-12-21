@@ -1,6 +1,6 @@
 """Page · Market Analysis checklists across countries (Gates 1, 3 and 5).
 
-Top: a score matrix, 16 checks x 7 countries (SE3 first, as the benchmark), grouped by gate with each
+Top: a score matrix, 15 checks x 7 countries (SE3 first, as the benchmark), grouped by gate with each
 gate's verdict above its checks. Filters: one gate, mandatory checks only, checks where countries
 differ. Below: one check read across all seven countries, with evidence and source links; and the
 spread of scores per country. No total score: the checklists do not define one.
@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from core import data, ui
-from core.scorecards import COUNTRIES, GATES, load_scorecards
+from core.scorecards import COUNTRIES, GATES, LONG_TEXT_VERSION, VERSION, load_scorecards
 
 GATE_NAMES = {g: t.split("— ", 1)[-1] for g, t in GATES.items()}
 GATE_SHORT = {"1": "Market access", "3": "Commercial", "5": "Scalability"}
@@ -19,18 +19,14 @@ SCORE_LABEL = {"2": "2 · favourable", "1": "1 · partly favourable", "0": "0 ·
 
 cards = load_scorecards()
 zone_of = {c: (data.it_reference_zone() if c == "IT" else c) for c in COUNTRIES}   # for flag colours
-all_checks = list(cards["SE3"].checks)                                              # same 16 in every card
-
-
-def has_verify(c) -> bool:
-    return "VERIFY" in (c.source + c.evidence)
+all_checks = list(cards["SE3"].checks)                                              # same checks in every card
 
 
 ui.page_header(
     "Evidence by gate / Market Analysis checklists",
     "Market Analysis checklists",
-    "The 16 checks behind market access, commercial opportunity and scalability, compared across the seven "
-    "countries.",
+    f"The {len(all_checks)} checks behind market access, commercial opportunity and scalability, compared across the "
+    "seven countries.",
 )
 
 # ------------------------------------------------------------------ filters
@@ -41,8 +37,8 @@ with st.container(key="filters_checklists"):
                                      label_visibility="collapsed")
     mandatory_only = f2.toggle("Mandatory", help="Only mandatory checks: they decide the gate verdict on their own.")
     diff_only = f3.toggle("Countries differ", help="Only checks that do not score the same in every country.")
-    mark_verify = f4.toggle("[VERIFY]", value=True,
-                            help="Mark evidence that Market Analysis has not yet checked against its source.")
+    mark_open = f4.toggle("Not verified", value=True,
+                          help="Mark checks whose evidence is only partly verified, or not found yet.")
 
 def visible(cid: str) -> bool:
     ch = cards["SE3"].checks[cid]
@@ -88,15 +84,15 @@ sel_check = sel_check if sel_check in all_checks else (shown[0] if shown else al
 
 def score_cell(c) -> str:
     label, fg, bg = ui.STATUS[SCORE_STATUS.get(c.score, "ND")]
-    mark = '<span class="vf">†</span>' if mark_verify and has_verify(c) else ""
+    mark = '<span class="vf">†</span>' if mark_open and not c.verified else ""
     return f'<span class="cell" style="color:{fg};background:{bg}">{ui.score_word(c.score)}</span>{mark}'
 
 
 with ui.card("matrix"):
     ui.card_header("Scores by check and country",
                    "2 favourable · 1 partly favourable · 0 unfavourable · n.d. not determined (not zero). "
-                   "<b>M</b> = mandatory check. " + ("<span class='vf'>†</span> = contains a [VERIFY] item. "
-                                                      if mark_verify else "")
+                   "<b>M</b> = mandatory check. " + ("<span class='vf'>†</span> = evidence not fully verified. "
+                                                      if mark_open else "")
                    + "Click a check to read it across all countries below.")
     head = ('<tr><th class="q">Check</th>' + "".join(
         f'<th>{ui.zone_cell(c, ui.zone_colour(zone_of[c]))}</th>' for c in COUNTRIES) + "</tr>")
@@ -135,15 +131,15 @@ with left, ui.card("check_detail"):
                    f"{GATE_NAMES[pick[1]]}. Open a country for the evidence and its sources.")
     for c in COUNTRIES:
         ch = cards[c].checks[pick]
-        flag = " · contains [VERIFY]" if has_verify(ch) else ""
+        flag = "" if ch.verified else f" · {ch.status.lower()}"
         name = "Italy" if c == "IT" else data.ZONES[c]["name"]
         with st.expander(f"{c} · {name} — score {SCORE_LABEL.get(ch.score, ch.score)}{flag}"):
-            st.markdown(ch.evidence)
+            ui.check_evidence(ch, LONG_TEXT_VERSION)
             st.page_link(ui.PAGE_SOURCES, label=f"Sources for {c} {pick}", icon=":material/link:",
                          query_params={"country": c, "check": pick, "zone": zone_of[c]})
 
 with right, ui.card("spread"):
-    ui.card_header("Spread of scores", "Number of checks per score, all 16 checks. Not a total score.")
+    ui.card_header("Spread of scores", f"Number of checks per score, all {len(all_checks)} checks. Not a total score.")
     order = ["2", "1", "0", "ND"]
     fig = go.Figure()
     for s in order:
@@ -161,7 +157,9 @@ with right, ui.card("spread"):
     fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(color=ui.INK))
     fig.update_xaxes(showgrid=True, gridcolor=ui.GRID, dtick=4)
     st.plotly_chart(fig, key="spread", config=ui.CHART_CONFIG)
-    verify = {c: sum(has_verify(ch) for ch in cards[c].checks.values()) for c in COUNTRIES}
-    ui.note("Checks with an open [VERIFY] item: " + ", ".join(f"{c} {n}" for c, n in verify.items()) + ".")
+    not_verified = {c: sum(not ch.verified for ch in cards[c].checks.values()) for c in COUNTRIES}
+    ui.note("Checks not fully verified: " + ", ".join(f"{c} {n}" for c, n in not_verified.items()) + ".")
 
-ui.note("Source: gate-scorecards-7markets-v1.md (PW03-MR-00, Proposed v1, 16 Nov 2026).")
+ui.note(f"Source: pw04_mr_01_tests_v1_9.csv (PW04-MR-01, {VERSION}); longer evidence text: "
+        f"pw04_mr_01_seven_market_consolidated_scorecards_v1_5.md ({LONG_TEXT_VERSION}). The futures check G3-03 is "
+        "no longer here: futures liquidity is tested in Gate 4 only.")

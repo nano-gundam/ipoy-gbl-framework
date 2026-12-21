@@ -72,6 +72,12 @@ with ui.card("overall"):
                  False)],
              row_class=lambda r: "bench" if r["zone_id"] == data.BENCHMARK else "")
     ui.note(" · ".join(f"<b>{GATE_NAMES[g]}</b>: {GATE_SOURCE[g]}" for g in GATE_NAMES) + ".")
+    early = [(c, g, ", ".join(x.check_id for x in checks)) for c in COUNTRIES for g in ("1", "3", "5")
+             if (checks := card_for_zone(country_zone(c)).pass_without_verification(g))]
+    if early:
+        ui.note("<b>Under review</b>: " + "; ".join(f"{c} Gate {g}" for c, g, _ in early) + ". Market Analysis gives a "
+                "PASS, but its own rule asks for every mandatory check to be verified ("
+                + "; ".join(f"{ids} is not yet" for _, _, ids in early) + ").")
 
 # ------------------------------------------------- GBL economics, by zone
 v = data.load("monthly_verdicts")
@@ -105,5 +111,5 @@ with ui.card("g2_verdicts"):
             "onshore wind); the other Italian zones are shown for reference.")
 
 ui.note(f"Sources: {data.source_name('monthly_verdicts')}, {data.source_name('liquidity')}, "
-        "gate-scorecards-7markets-v1.md · rules: docs/methods/gate2-gate4-rules-pw04-draft.md · "
+        "pw04_mr_01_tests_v1_9.csv · rules: docs/methods/gate2-gate4-rules-pw04-draft.md · "
         "rule values: config/thresholds_pw04.csv.")

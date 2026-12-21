@@ -245,4 +245,4 @@ with c6, ui.card("gaps"):
 
 ui.note(f"Sources: {data.source_name('backtest_summary')}, {data.source_name('backtest_returns')}, "
         f"{data.source_name('monthly')}, "
-        f"{data.source_name('monthly_verdicts')}, {data.source_name('liquidity')}, gate-scorecards-7markets-v1.md.")
+        f"{data.source_name('monthly_verdicts')}, {data.source_name('liquidity')}, pw04_mr_01_tests_v1_9.csv.")

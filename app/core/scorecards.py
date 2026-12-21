@@ -1,64 +1,71 @@
-"""Parse the Market Analysis seven-market scorecards (PW03-MR-00, v1).
+"""Read the Market Research checklists for Gates 1, 3 and 5 (PW04-MR-01, v1.9).
 
-Source: docs/sources/gate-scorecards-7markets-v1.md. The country sections were
-written by different researchers in slightly different layouts, so the parser
-only relies on what they share: one table row per check,
-`| G1-01 | Question | Score | Evidence | Source |`, and the master matrix.
+Two files in docs/sources:
+
+- ``pw04_mr_01_tests_v1_9.csv`` gives every score, gate verdict, status and source link. One row
+  per check and market, made from the v1.9 screening workbook.
+- ``pw04_mr_01_seven_market_consolidated_scorecards_v1_5.md`` gives only the longer evidence text
+  and the full country scorecard. It is older (29 Nov 2026), so the app always shows its date.
+
+Nothing is scored here: scores and verdicts are shown as Market Research wrote them.
 """
 
 from __future__ import annotations
 
+import csv
 import re
 from dataclasses import dataclass, field
 
 import streamlit as st
 
-from core.data import SCORECARDS_MD
+from core.data import CHECKS_CSV, SCORECARDS_MD
 
 COUNTRIES = ["SE3", "NL", "DE-LU", "ES", "IT", "PL", "LT"]
-
-# First line of each country section (regex on the heading line).
-SECTION_STARTS = [
-    ("SE3", r"^# PW03-MR-00 — SE3"),
-    ("NL", r"^## 2\. Netherlands"),
-    ("DE-LU", r"^## 3\. Germany"),
-    ("ES", r"^# PW03-MR-00 — Spain"),
-    ("IT", r"^# PW03-MR-00 — Italy"),
-    ("PL", r"^# PW03-MR-PL"),
-    ("LT", r"^# PW03-MR-LT"),
-]
-SECTION_END = r"^## Consolidation integrity note"
-
-CHECK_ROW = re.compile(r"^\|\s*(G[135]-0\d)\s*\|")
-URL = re.compile(r"https?://[^\s)\];,|]+")
+VERSION = "v1.9, 15 Dec 2026"
+LONG_TEXT_VERSION = "v1.5, 29 Nov 2026"
 
 GATES = {
     "1": "Gate 1 — Market access and regulatory feasibility",
     "3": "Gate 3 — Commercial opportunity",
     "5": "Gate 5 — Scalability and market development",
 }
-MANDATORY = {"G1-01", "G1-07", "G3-01", "G3-02", "G5-01"}
+# Rule printed in the v1.9 workbook, below each table.
+GATE_RULE = ("PASS: no knock-out, and every mandatory check is verified and scores at least 1. "
+             "CONDITIONAL: a mandatory check is 0, n.d. or not verified, or a major issue is unresolved. "
+             "FAIL: a knock-out is confirmed.")
+
+# "## B.4 Spain (`ES`)" opens a country section of the v1.5 file; the next "## B." or the end closes it.
+SECTION = re.compile(r"^## B\.\d .*\(`([A-Z0-9-]+)`\)")
+# | G1-01 | question | score | evidence | source | published | checked | type | status |
+LONG_ROW_CELLS = 9
+CHECK_ROW = re.compile(r"^\|\s*(G[135]-0\d)\s*\|")
 
 
 @dataclass
 class Check:
     check_id: str
     question: str
+    topic: str
     score: str
+    mandatory: bool
     evidence: str
-    source: str
+    urls: list[str]
+    status: str                 # Verified | Partially Verified | Open Retrieval
+    evidence_type: str          # Reported Fact | Derived Proxy | ...
+    published: str
+    checked: str
+    ruling: str = ""            # open or applied Methodology ruling, as noted in the workbook
+    previous_score: str = ""    # e.g. "1 (v1.5)", only where the workbook notes a change
+    evidence_long: str = ""     # v1.5 text
+    urls_lu: list[str] = field(default_factory=list)     # Luxembourg's own sources (DE-LU only)
 
     @property
     def gate(self) -> str:
         return self.check_id[1]
 
     @property
-    def mandatory(self) -> bool:
-        return self.check_id in MANDATORY
-
-    @property
-    def urls(self) -> list[str]:
-        return URL.findall(self.source) + [u for u in URL.findall(self.evidence) if u not in self.source]
+    def verified(self) -> bool:
+        return self.status == "Verified"
 
 
 @dataclass
@@ -66,84 +73,58 @@ class CountryCard:
     country: str
     checks: dict[str, Check] = field(default_factory=dict)
     gate_verdicts: dict[str, str] = field(default_factory=dict)  # "1"/"3"/"5"/"overall"
-    gate_notes: dict[str, str] = field(default_factory=dict)
-    matrix_note: str = ""
-    section_md: str = ""
+    section_md: str = ""        # full v1.5 country scorecard
+
+    def mandatory_checks(self, gate: str) -> list[Check]:
+        return [c for c in self.checks.values() if c.gate == gate and c.mandatory]
+
+    def pass_without_verification(self, gate: str) -> list[Check]:
+        """Mandatory checks that the workbook's own rule does not accept for a PASS, when the gate is a PASS."""
+        if self.gate_verdicts.get(gate) != "PASS":
+            return []
+        return [c for c in self.mandatory_checks(gate) if not c.verified or c.score not in ("1", "2")]
 
 
-def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+def _urls(text: str) -> list[str]:
+    return [u for u in text.split("; ") if u]
 
 
-def _clean_score(s: str) -> str:
-    return s.replace("*", "").strip()
-
-
-def _verdict_in(text: str) -> str | None:
-    m = re.search(r"\b(PASS|CONDITIONAL|FAIL)\b", text)
-    return m.group(1) if m else None
+def _long_texts() -> tuple[dict[tuple[str, str], str], dict[str, str]]:
+    """The v1.5 file: evidence text per (country, check), and each country's section."""
+    texts: dict[tuple[str, str], str] = {}
+    sections: dict[str, list[str]] = {}
+    country = None
+    for ln in SCORECARDS_MD.read_text(encoding="utf-8").splitlines():
+        if m := SECTION.match(ln):
+            country = m.group(1)
+        if country is None:
+            continue
+        sections.setdefault(country, []).append(ln)
+        if m := CHECK_ROW.match(ln):
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if len(cells) == LONG_ROW_CELLS:            # not the shorter "v1 -> v1.5" change table
+                texts.setdefault((country, m.group(1)), cells[3])
+    return texts, {c: "\n".join(lines) for c, lines in sections.items()}
 
 
 @st.cache_data
 def load_scorecards() -> dict[str, CountryCard]:
-    lines = SCORECARDS_MD.read_text(encoding="utf-8").splitlines()
-
-    # Locate the country sections.
-    starts = []
-    for country, rx in SECTION_STARTS:
-        idx = next(i for i, ln in enumerate(lines) if re.match(rx, ln))
-        starts.append((idx, country))
-    end = next(i for i, ln in enumerate(lines) if re.match(SECTION_END, ln))
-    starts.sort()
-    bounds = [(c, s, (starts[k + 1][0] if k + 1 < len(starts) else end)) for k, (s, c) in enumerate(starts)]
-
-    cards: dict[str, CountryCard] = {}
-    for country, s, e in bounds:
-        card = CountryCard(country=country, section_md="\n".join(lines[s:e]))
-        for ln in lines[s:e]:
-            # Check rows: five cells and a question (not the Yes/No mandatory summaries).
-            if CHECK_ROW.match(ln):
-                c = _cells(ln)
-                if len(c) >= 5 and c[1] not in ("Yes", "No") and c[0] not in card.checks:
-                    card.checks[c[0]] = Check(c[0], c[1], _clean_score(c[2]), c[3], " | ".join(c[4:]))
-                continue
-            # Gate verdict rows in executive / verdict tables: first cell starts with "Gate N".
-            m = re.match(r"^\|\s*\**Gate ([135])\b", ln)
-            if m:
-                c = _cells(ln)
-                verdict = next((_verdict_in(x) for x in c[1:] if _verdict_in(x)), None)
-                if verdict and m.group(1) not in card.gate_verdicts:
-                    card.gate_verdicts[m.group(1)] = verdict
-                    card.gate_notes[m.group(1)] = c[-1]
-            # PL / LT: "### Gate 1 verdict: **CONDITIONAL**" followed by a paragraph.
-            m = re.match(r"^### Gate ([135]) verdict: \*\*(\w+)\*\*", ln)
-            if m and m.group(1) not in card.gate_notes:
-                card.gate_verdicts[m.group(1)] = m.group(2)
-        # NL / DE-LU: "**NL Gate verdicts:** Gate 1 = **PASS**. ..." paragraph.
-        para = re.search(r"\*\*[\w-]+ Gate verdicts:\*\*(.+)", card.section_md)
-        if para:
-            for g, v in re.findall(r"Gate ([135]) = \*\*(\w+)\*\*", para.group(1)):
-                card.gate_verdicts.setdefault(g, v)
-            for g in "135":
-                card.gate_notes.setdefault(g, para.group(1).strip())
-        cards[country] = card
-
-    # Master matrix: the authoritative verdict index.
-    in_matrix = False
-    for ln in lines:
-        if ln.startswith("## Master Country"):
-            in_matrix = True
-            continue
-        if in_matrix and ln.startswith("## "):
-            break
-        if in_matrix and ln.startswith("| **"):
-            c = _cells(ln)
-            country = c[0].replace("*", "").strip()
-            if country in cards:
-                card = cards[country]
-                for g, cell in zip(("1", "3", "5", "overall"), c[1:5]):
-                    card.gate_verdicts[g] = cell.replace("*", "").strip()
-                card.matrix_note = c[5] if len(c) > 5 else ""
+    texts, sections = _long_texts()
+    cards = {c: CountryCard(country=c, section_md=sections.get(c, "")) for c in COUNTRIES}
+    with open(CHECKS_CSV, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in (r for r in rows if r["scope"] == "market"):
+        card, cid = cards[r["market_code"]], r["check_id"]
+        card.checks[cid] = Check(
+            check_id=cid, question=r["question"], topic=r["topic"], score=r["score_v1_9"],
+            mandatory=r["is_mandatory"] == "true", evidence=r["evidence_summary"], urls=_urls(r["source_urls"]),
+            status=r["evidence_status"], evidence_type=r["evidence_type"], published=r["date_published"],
+            checked=r["date_checked"], ruling=r["mv_ruling_flag"], previous_score=r["previous_score"],
+            evidence_long=texts.get((card.country, cid), ""))
+        card.gate_verdicts[cid[1]] = r["gate_verdict_v1_9"]
+        card.gate_verdicts["overall"] = r["market_result_v1_9"]
+    for r in (r for r in rows if r["scope"] == "LU only"):
+        cards[r["market_code"]].checks[r["check_id"]].urls_lu = _urls(r["source_urls"])
     return cards
 
 
