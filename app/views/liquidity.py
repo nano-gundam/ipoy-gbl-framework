@@ -12,6 +12,9 @@ AREA_ORDER = ["DE", "IT", "ES", "NL", "NORDIC", "SE3", "PL", "LT"]
 PRODUCTS = ["Month", "Quarter", "Year"]
 # The reference that gives the Gate 4 verdict first, then the ones shown for comparison.
 REFERENCES = dict(sorted(data.FUTURES_REFERENCES.items(), key=lambda kv: kv[0] != data.GATE4_REFERENCE))
+# 1 lot = 1 MW: line "Trade Lot", sections 2.1-2.3 (system price) and 2.6-2.8 (EPAD)
+LOT_SOURCE = ("https://connect2.euronext.com/sites/default/files/it-documentation/29-august-2025-contract-"
+              "specifications-nordics-and-baltic-epad-power-derivatives.pdf")
 PRODUCT_COLOURS = ["#1F2937", "#5B6573", "#AEB6C2"]   # Month · Quarter · Year: one neutral ramp, not zone colours
 PRODUCT_TEXT = ["white", "white", ui.INK]
 
@@ -36,7 +39,8 @@ with ui.card("liq_verdicts"):
                    "never combined: a market's volume comes from "
                    "the reference's exchange when the market trades there, otherwise from the exchange that lists "
                    "it, over the trade dates both have. Euronext lots are converted to MWh: 1 lot = "
-                   f"{thr['gate4', 'euronext_lot_mw']} MW in every delivery hour.")
+                   f"{thr['gate4', 'euronext_lot_mw']} MW in every delivery hour "
+                   f"(<a href='{LOT_SOURCE}'>Euronext contract specifications, 29 Aug 2025, Trade Lot</a>).")
     boxes = [c for _ in range(2) for c in st.columns(2)]
     for box, (ref, label) in zip(boxes, REFERENCES.items()):
         title = f"Against {label}" + (" · Gate 4 verdict" if ref == data.GATE4_REFERENCE else " · comparison only")
@@ -145,8 +149,8 @@ if show_beta:
          "(ESMA data)", "https://www.eex.com/fileadmin/Global/News/EEX/EEX_Press_Release/2026/20260113_EEX_Group_Y2025_Volumes_Final.pdf"),
         ("EEX Nordic Power presentation (Nov 2026): system price future + zonal future = EPAD position",
          "https://www.eex.com/fileadmin/EEX/Markets/Power_Derivates_Market/Power_Nordics/2026-11-03_Nordic_Power_Presentation.pdf"),
-        ("Euronext EPAD contract specification: 1 lot = 1 MW over the delivery period",
-         "https://live.euronext.com/en/resources/contracts-specifications/power-derivatives-futures-epad"),
+        ("Euronext contract specifications, 29 Aug 2025, line \"Trade Lot\" (1 MW): sections 2.1 to 2.3 for the system "
+         "price, 2.6 to 2.8 for EPADs", LOT_SOURCE),
     ]
 
     with ui.card("liq_venues"):
