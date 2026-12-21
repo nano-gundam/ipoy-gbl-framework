@@ -109,12 +109,27 @@ def period_values(h: pd.DataFrame, n: pd.DataFrame, spread_4h: pd.Series, n_days
         "energy_wind_onshore_gwh": cap["energy_mwh"] / 1000 if wind_ok else np.nan,
         "neg_time_share_pct": (float(dt_h[neg < 0].sum() / dt_h.sum() * 100)
                                if price_ok and dt_h.sum() else np.nan),
+        # Reported only (findings log 1.3 / 3.1): zero prices count too, for markets with a 0 floor (IT).
+        "nonpos_time_share_pct": (float(dt_h[neg <= 0].sum() / dt_h.sum() * 100)
+                                  if price_ok and dt_h.sum() else np.nan),
+        "wind_share_neg_pct": _wind_share_nonpos(p, h["gen_wind_onshore_mw"], strict=True) if wind_ok else np.nan,
+        "wind_share_nonpos_pct": _wind_share_nonpos(p, h["gen_wind_onshore_mw"]) if wind_ok else np.nan,
         "spread_4h_eur_mwh": (float(spread_4h.mean()) if len(spread_4h) >= MIN_SPREAD_DAY_SHARE * n_days
                               else np.nan),
         "n_spread_days": len(spread_4h),
         "flag_low_coverage_wind": not wind_ok,
         "flag_low_baseload": bool(low_base),
     }
+
+
+def _wind_share_nonpos(price: pd.Series, gen: pd.Series, strict: bool = False) -> float:
+    """Share of onshore wind energy produced in hours with a price <= 0 (< 0 if ``strict``), %,
+    over the hours with both values."""
+    both = price.notna() & gen.notna()
+    g = gen[both].clip(lower=0)
+    total = float(g.sum())
+    low = price[both] < 0 if strict else price[both] <= 0
+    return float(g[low].sum() / total * 100) if total else np.nan
 
 
 def _spreads_by_month(native: pd.DataFrame) -> pd.Series:

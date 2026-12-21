@@ -5,3 +5,10 @@ scripts/
 __pycache__/
 *.pyc
 .ruff_cache/
+# Exchange futures data (EEX archive ~60 MB, Euronext snapshots): fetched from
+# nano-gundam/ipoy-euronext-collector, not committed here. See data/raw/power_futures/README.md
+data/raw/power_futures/*
+!data/raw/power_futures/README.md
+# Per-contract merged EEX + Euronext futures (exchange data, rebuilt by metrics.futures_combined)
+data/processed/futures/
+.DS_Store
