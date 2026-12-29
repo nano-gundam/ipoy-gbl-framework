@@ -4,7 +4,7 @@ PW05-CD-01, Part A. This page does not choose a definition. The open choices are
 
 ## 1. The two numbers
 
-**EV (expected value).** EV is the result we expect from a normal contract, before we know if the year will be good or bad. The specification calculates it as the mean of all results; the option for historical data uses the median, the result in the middle.
+**EV (expected value).** EV is the average result we expect over many contract years, good and bad together. The specification calculates it as the mean; the option for historical data uses the median, the result in the middle, which shows a typical year instead.
 
 **ES95 (expected shortfall at 95%).** ES95 is the average result of the worst 5% of cases. It shows how much we lose when things go badly, so a number closer to zero, or above zero, is better.
 
@@ -65,7 +65,7 @@ To print these numbers: `python -m metrics.ev_es --zone SE3`
 - Years: the specification uses 200, so the worst 5% is 10 years. A higher minimum gives a more stable ES95 but needs more simulated years.
 - Months and weeks: there is no minimum today. With 83 months, the worst 5% is only 5 months; with 360 weeks, it is 18 weeks.
 
-**Q4. Percent, EUR, or both?**
+**Q4. Percent or EUR as the main number?** The specification reports both.
 
 - Percent: easy to compare between countries. It becomes very large when the PPA price is low, as in 2021.
 - EUR: shows the real size of the gain or loss. It is harder to compare between countries with different prices.
