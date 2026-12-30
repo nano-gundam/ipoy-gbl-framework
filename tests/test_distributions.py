@@ -5,10 +5,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from metrics import distributions
 from metrics.distributions import (
     MONTHLY_FILE,
+    VALUES,
+    figure_together,
     lag_correlation,
     load,
+    missing_months,
     monthly_spread,
     monthly_values,
     relative_wind,
@@ -82,6 +86,29 @@ def test_nothing_is_joined_across_a_gap():
     pairs = [*pairwise(before), *pairwise(after)]
     assert lag_correlation(daily, [1])[1] == pytest.approx(np.corrcoef(np.transpose(pairs))[0, 1])
     assert run_lengths(daily > 0).tolist() == [4, 4]
+
+
+def test_missing_months_are_named():
+    index = pd.period_range("2019-01", "2021-06", freq="M")
+    monthly = pd.DataFrame(1.0, index=index, columns=VALUES)
+    assert missing_months(monthly) == ""
+    monthly.loc["2019-01":"2019-12", ["capture", "wind_gwh"]] = np.nan
+    monthly.loc[["2020-03", "2021-05", "2021-06"], "spread"] = np.nan
+    assert missing_months(monthly).splitlines() == [
+        "No data in 2019-01 to 2019-12: Capture rate, price ≥ 0 · Wind output",
+        "No data in 2020-03, 2021-05 to 2021-06: Battery 4-hour spread"]
+
+
+def test_every_month_is_inside_the_price_and_wind_panel(monkeypatch):
+    index = pd.period_range("2022-01", "2023-12", freq="M")
+    monthly = pd.DataFrame(np.random.default_rng(0).random((24, 6)), index=index, columns=VALUES)
+    link = pd.Series(np.linspace(-0.9, 0.6, 24), index=index)
+    drawn = []
+    monkeypatch.setattr(distributions, "save", lambda fig, *_: drawn.append(fig))
+    figure_together("test", monthly, link)
+    low, high = drawn[0].axes[0].get_ylim()
+    distributions.plt.close(drawn[0])
+    assert low < link.min() and high > link.max()
 
 
 def test_update_table_keeps_other_zones(tmp_path):

@@ -189,14 +189,35 @@ def report(zone: str, monthly: pd.DataFrame, hourly: pd.DataFrame) -> None:
     print("\n" + pd.DataFrame({f"{c}{label}": lag_correlation(f(daily[c]), lags)
                                for c in daily for label, f in (("", lambda x: x), (", month mean out", minus_month_mean))
                                }).T.to_string(float_format="{:.2f}".format))
-    for name, flags in (("high price", extreme_days(daily["price"], True)),
-                        ("weak wind", extreme_days(daily["wind"], False))):
+    recent = daily["price"][daily.index.year >= PERIODS["2024-2026"][0]]
+    print(f"price 30 days later, 2024-2026 only: {lag_correlation(recent, [30])[30]:.2f}")
+    high, weak = extreme_days(daily["price"], True), extreme_days(daily["wind"], False)
+    for name, flags in (("high price", high), ("weak wind", weak)):
         runs = run_lengths(flags)
         print(f"{name}: {flags.sum()} days, {len(runs)} periods, median {runs.median():.0f}, "
               f"90 % at most {runs.quantile(0.9):.0f}, longest {runs.max()} (from {runs.idxmax().date()})")
+    print(f"weak-wind days that are also high-price days: {high[weak].mean():.0%}, by chance {high.mean():.0%}")
 
 
 # Figures
+def month_ranges(months: pd.PeriodIndex) -> str:
+    """Months in order as text, for example "2019-01 to 2019-12, 2021-05"."""
+    order = months.sort_values()
+    run = np.cumsum(np.diff(order.asi8, prepend=order.asi8[:1]) > 1)
+    ends = [(group[0], group[-1]) for _, group in order.groupby(run).items()]
+    return ", ".join(str(a) if a == b else f"{a} to {b}" for a, b in ends)
+
+
+def missing_months(monthly: pd.DataFrame) -> str:
+    """One line per group of missing months, with the values that miss them; empty if nothing is missing."""
+    gaps: dict[str, list[str]] = {}
+    for value in VALUES:
+        months = monthly.index[monthly[value].isna()]
+        if len(months):
+            gaps.setdefault(month_ranges(months), []).append(NAMES[value][0])
+    return "\n".join(f"No data in {when}: {' · '.join(names)}" for when, names in gaps.items())
+
+
 def axis_label(value: str) -> str:
     return f"{SHORT[value]} ({NAMES[value][1]})"
 
@@ -204,11 +225,11 @@ def axis_label(value: str) -> str:
 def save(fig, zone: str, name: str, title: str, monthly: pd.DataFrame, handles=None) -> None:
     """Add title, shared legend and missing months, then write the PNG."""
     fig.suptitle(title)
+    missing = missing_months(monthly)
     if handles:
-        fig.legend(handles=handles, loc="outside lower center", ncols=2)
-    missing = [f"{NAMES[v][0]}: {n}" for v, n in monthly.isna().sum().items() if n]
-    if missing:
-        fig.supxlabel("Months without data. " + "; ".join(missing), fontsize=9)
+        fig.legend(handles=handles, loc="outside lower center", ncols=2, title=missing or None, title_fontsize=9)
+    elif missing:
+        fig.supxlabel(missing, fontsize=9)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIG_DIR / f"{zone}_{name}.png", dpi=160, facecolor="white")
     plt.close(fig)
@@ -240,7 +261,8 @@ def figure_together(zone: str, monthly: pd.DataFrame, link: pd.Series) -> None:
     ax.axhline(0, color="#999999", lw=1)
     for mask, color in ((~is_crisis, BLUE), (is_crisis, ORANGE)):
         ax.plot(link.index[mask].to_timestamp(), link[mask], "o", ms=6, color=color, mec="white", mew=0.7)
-    ax.set(title=f"Hourly price and wind\nmedian {link.median():.2f}", ylabel="Correlation inside the month", ylim=(-1, 0.25))
+    ax.set(title=f"Hourly price and wind\nmedian {link.median():.2f}", ylabel="Correlation inside the month",
+           ylim=(-1, max(0.25, link.max() + 0.08)))
     ax.xaxis.set_major_locator(matplotlib.dates.YearLocator(2))
     crisis = monthly.index.year == CRISIS_YEAR
     for ax, (x, y) in zip(axes.flat[1:], PAIRS):
@@ -261,7 +283,7 @@ def figure_duration(zone: str, monthly: pd.DataFrame, daily: pd.DataFrame) -> No
                 label=f"{column.capitalize()}, month average subtracted")
     ax.set(title="How similar is a day to the day some days later?", xlabel="Days later",
            ylabel="Correlation of daily averages", xticks=[1, 7, 14, 30, 60, 90])
-    ax.legend(fontsize=11.5)
+    ax.legend(fontsize=11.5, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncols=2)   # below: clear of the lines
 
     share = f"{EXTREME_DAY_SHARE:.0%}"
     lengths = np.arange(1, LONG_RUN_DAYS + 1)
