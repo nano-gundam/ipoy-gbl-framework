@@ -87,7 +87,7 @@ The number is the Spearman correlation. It compares rankings, so one extreme pri
 **What goes wrong if we draw wind and prices separately:**
 
 - Windy hours would get average prices. The capture rate would then be close to 1, higher than in the real data.
-- Weak wind and high prices would meet only by chance. In the real data they often come together, so the worst results would probably look too mild.
+- Weak wind and high prices would meet only by chance. In the real data, 18% of the weak-wind days are also high-price days, almost twice as often as by chance (10%). The worst results would probably look too mild.
 - The same is true for the battery: its spread must come from the same prices as the wind income.
 
 ## 5. How long it lasts
@@ -128,13 +128,13 @@ Part C uses these results to choose how long a block of days has to be.
 | Wind against its year | 1.00 | 0.98 |
 | Battery 4-hour spread, EUR/MWh | 20.4 | 63.4 |
 
-**2019-2021 no longer looks like today.** The median spread is three times larger, the capture rate is lower and the price is higher. Hours with a negative price went from 21 in the first period to about 1,090 in the second. Only wind against its own year looks the same, so the pattern of windy and calm months has not clearly changed.
+**2019-2021 no longer looks like today.** The median spread is three times larger, the capture rate is lower and the price is higher. Hours with a negative price went from 21 in the first period to about 1,090 in the second. Wind against its own year has a similar spread in both periods, so the pattern of windy and calm months inside a year has not clearly changed. It cannot show windy or calm years, because its average is always about 1.
 
 ## 7. Choices made for this study
 
 These are working choices for this page, not new definitions. Gate 2 does not change.
 
-1. **Wind is shown in two ways:** GWh per month, and against the average of its own year. The monthly average grew from 562 GWh in 2019 to 907 GWh in 2026, probably mostly from new turbines. That must not look like windier weather. For 2026, which is not complete, we compare with the latest 12 months.
+1. **Wind is shown in two ways:** GWh per month, and against the average of its own year. The monthly average grew from 562 GWh in 2019 to 907 GWh in 2026, probably mostly from new turbines. That must not look like windier weather. For 2026, which is not complete, we compare with the latest 12 months. **Neither view shows if a whole year was windy or calm:** GWh mixes the weather with new turbines, and the second view always averages about 1. A calm year is a risk that ES95 should show, so Part C has to find a way to measure it.
 2. **The main capture rate is the contract version.** It leaves out hours with a negative price, because this version goes into EV and ES95. The all-hours version, used in Gate 2, is beside it.
 3. **The spread uses hourly prices in all years.** Since October 2025 prices come every 15 minutes, which makes the spread about 5% higher. Hourly prices keep the years comparable.
 4. **A high-price day is in the top 10% of its year, and a weak-wind day in the lowest 10%.** Other limits would give other lengths.
