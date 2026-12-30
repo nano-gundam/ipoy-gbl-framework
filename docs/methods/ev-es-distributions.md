@@ -1,6 +1,6 @@
 # How the SE3 data is distributed
 
-PW05-CD-01, Part B. SE3, January 2019 to November 2026: 95 complete months, none missing. This page describes the data. It does not recommend a method for building possible years; that is Part C.
+PW05-CD-01, Part B. SE3, January 2019 to November 2026: 95 complete months, none missing. This page describes the data. It does not recommend a method for building possible years; that is Part C. Section 7 compares SE3 with the other six markets.
 
 ## 1. In short
 
@@ -130,7 +130,46 @@ Part C uses these results to choose how long a block of days has to be.
 
 **2019-2021 no longer looks like today.** The median spread is three times larger, the capture rate is lower and the price is higher. Hours with a negative price went from 21 in the first period to about 1,090 in the second. Wind against its own year has a similar spread in both periods, so the pattern of windy and calm months inside a year has not clearly changed. It cannot show windy or calm years, because its average is always about 1.
 
-## 7. Choices made for this study
+## 7. The other six markets
+
+The same calculation for the other markets. The figures are in the folder [figures](figures), four for each market, with the same names as for SE3. We looked for the causes of extreme months only for SE3.
+
+**All months**
+
+| Market | Price, EUR/MWh | Capture rate, contract version | 4-hour spread, EUR/MWh | Hourly price and wind | Price 30 days later: all years, 2024-2026 |
+| --- | --- | --- | --- | --- | --- |
+| SE3 | 48 (14 to 136) | 0.84 (0.64 to 0.98) | 46 (10 to 156) | -0.52, negative in 94 of 95 months | 0.26, 0.19 |
+| Netherlands | 80 (29 to 245) | 0.93 (0.82 to 1.09) | 88 (19 to 175) | -0.37, negative in 91 of 95 months | 0.66, 0.38 |
+| Germany-Luxembourg | 82 (29 to 232) | 0.90 (0.79 to 1.08) | 81 (22 to 167) | -0.49, negative in 94 of 95 months | 0.60, 0.30 |
+| Spain | 70 (21 to 195) | 0.95 (0.82 to 1.12) | 57 (10 to 121) | -0.36, negative in 77 of 95 months | 0.73, 0.52 |
+| Italy (IT-SUD) | 113 (39 to 270) | 0.96 (0.91 to 1.00) | 59 (23 to 156) | -0.21, negative in 86 of 95 months | 0.82, 0.69 |
+| Poland | 100 (44 to 177) | 0.94 (0.82 to 1.04) | 63 (15 to 170) | -0.31, negative in 79 of 83 months | 0.61, 0.23 |
+| Lithuania | 84 (31 to 228) | 0.89 (0.75 to 1.00) | 99 (22 to 186) | -0.28, negative in 90 of 95 months | 0.56, 0.02 |
+
+The first three columns show the median, and the range from 5% to 95% in brackets. The last two are correlations: between hourly price and wind inside each month (median of the months), and between the average price of a day and of the day 30 days later, for all years and for 2024-2026 only.
+
+**Old years against new years** (median of 2019-2021 to median of 2024-2026)
+
+| Market | Price, EUR/MWh | Capture rate, contract version | Capture rate, all hours | 4-hour spread, EUR/MWh |
+| --- | --- | --- | --- | --- |
+| SE3 | 36 to 51 | 0.91 to 0.82 | 0.91 to 0.75 | 20 to 63 |
+| Netherlands | 41 to 88 | 0.93 to 0.92 | 0.92 to 0.88 | 25 to 108 |
+| Germany-Luxembourg | 39 to 87 | 0.92 to 0.91 | 0.84 to 0.86 | 29 to 109 |
+| Spain | 46 to 70 | 0.94 to 0.98 | 0.94 to 0.95 | 17 to 80 |
+| Italy (IT-SUD) | 51 to 115 | 0.95 to 0.96 | 0.95 to 0.96 | 29 to 72 |
+| Poland | 55 to 105 | 0.95 to 0.96 | 0.95 to 0.93 | 20 to 114 |
+| Lithuania | 45 to 89 | 0.93 to 0.86 | 0.93 to 0.84 | 38 to 124 |
+
+**What is different from SE3**
+
+- **SE3 has the lowest price, the lowest spread and the lowest capture rate.** Prices and spreads rose in all seven markets, and the spread is now 2.5 to 5.6 times larger.
+- **The median capture rate in the contract version fell clearly only in SE3 and Lithuania.** With all hours it also fell in the Netherlands. In Spain it did not fall, but the months are now further apart: 5% to 95% went from 0.88 to 0.98 in the old years to 0.81 to 1.20 in the new ones.
+- **Windy hours are not always cheap.** In Spain, 17 of the 47 months since 2023 have no negative link between price and wind. In Italy the link is the weakest of the seven.
+- **In Spain and Italy, a high or low price level lasts longer.** This is true for all years and for 2024-2026 only. In the other markets, much of the difference from SE3 comes from the 2022 crisis and from the higher price level after it.
+
+**Missing months:** November 2026 for the Netherlands and Germany-Luxembourg (all values except the spread). For wind and capture rates: April 2025 for Spain, August 2019 for Lithuania and all of 2019 for Poland, so the old years of Poland are 2020 and 2021 there.
+
+## 8. Choices made for this study
 
 These are working choices for this page, not new definitions. Gate 2 does not change.
 
@@ -139,7 +178,7 @@ These are working choices for this page, not new definitions. Gate 2 does not ch
 3. **The spread uses hourly prices in all years.** Since October 2025 prices come every 15 minutes, which makes the spread about 5% higher. Hourly prices keep the years comparable.
 4. **A high-price day is in the top 10% of its year, and a weak-wind day in the lowest 10%.** Other limits would give other lengths.
 
-To make the tables and figures again: `python -m metrics.distributions --zones SE3`
+To make the tables and figures again: `python -m metrics.distributions --zones SE3 NL DE-LU ES IT-SUD PL LT`
 
 ## Sources
 

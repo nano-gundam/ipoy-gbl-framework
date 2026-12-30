@@ -189,6 +189,8 @@ def report(zone: str, monthly: pd.DataFrame, hourly: pd.DataFrame) -> None:
     print("\n" + pd.DataFrame({f"{c}{label}": lag_correlation(f(daily[c]), lags)
                                for c in daily for label, f in (("", lambda x: x), (", month mean out", minus_month_mean))
                                }).T.to_string(float_format="{:.2f}".format))
+    recent = daily["price"][daily.index.year >= PERIODS["2024-2026"][0]]
+    print(f"price 30 days later, 2024-2026 only: {lag_correlation(recent, [30])[30]:.2f}")
     high, weak = extreme_days(daily["price"], True), extreme_days(daily["wind"], False)
     for name, flags in (("high price", high), ("weak wind", weak)):
         runs = run_lengths(flags)
